@@ -45,6 +45,17 @@ fun rememberServiceOn() = rememberOnResume(FillService::isOn)
 @Composable
 fun rememberMayShowBar() = rememberOnResume(Rounds::mayShowBar)
 
+/** Whether Android shows its own JobPilot button on top of every app, all the time. */
+@Composable
+fun rememberShortcutOn() = rememberOnResume { context ->
+    // Some phones may not let apps read this. Then there is just no warning.
+    val targets = runCatching { android.provider.Settings.Secure.getString(context.contentResolver, "accessibility_button_targets") }.getOrNull()
+    isShortcutFor(context.packageName, targets)
+}
+
+/** [targets] is Android's list of the services with a button on the screen, such as "a.b/a.b.Service:c.d/c.d.Other". */
+fun isShortcutFor(packageName: String, targets: String?) = targets.orEmpty().split(':').any { it.substringBefore('/') == packageName }
+
 @Composable
 private fun rememberMayNotify() = rememberOnResume { (it.applicationContext as JobPilotApp).mayNotify() }
 
@@ -87,12 +98,17 @@ fun NotificationPermission() {
 @Composable
 fun ReadingPermission() {
     val context = LocalContext.current
+    fun open() = openSystem(context, Intent(ACTION_ACCESSIBILITY_SETTINGS), "Open Accessibility in the phone's Settings.")
+    if (rememberShortcutOn()) Section("Remove the button from your screen", "Android shows a JobPilot button on top of every app, even when JobPilot is closed. You don't need it.") {
+        Problem("Open Accessibility, tap JobPilot, and switch off JobPilot shortcut. If the button covers that switch, drag the button away first.")
+        SecondaryButton("Open Accessibility to remove it", ::open, Modifier.fillMaxWidth())
+    }
     Permission(
         "Read full details (optional)",
-        "Lets JobPilot read job pages in the Indeed and Glassdoor apps, so all your matching skills show. It reads only when you tap Read full details, and it cannot apply. Leave the shortcut on that page off: its button would cover the floating pilot. " +
+        "Lets JobPilot read job pages in the Indeed and Glassdoor apps, so all your matching skills show. It reads only when you tap Read full details, and it cannot apply. On that page, switch on only Use JobPilot. Leave JobPilot shortcut off: it puts a button on top of every app, all the time. " +
             "Android warns strongly about this switch, because it lets an app read the screen. On newer phones, Android may first ask you to allow restricted settings for JobPilot.",
-        rememberServiceOn(), "Open Accessibility",
-    ) { openSystem(context, Intent(ACTION_ACCESSIBILITY_SETTINGS), "Open Accessibility in the phone's Settings.") }
+        rememberServiceOn(), "Open Accessibility", ::open,
+    )
 }
 
 const val HOW_TO_ALLOW_BAR = "In the list that opens, scroll to JobPilot, tap it, and switch on Allow display over other apps."

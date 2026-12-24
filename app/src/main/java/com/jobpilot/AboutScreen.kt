@@ -28,7 +28,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Text("JobPilot finds jobs that suit you and takes you through them, one by one.", style = MaterialTheme.typography.titleMedium)
         }
         Section("What it does") {
-            Text("Hunt reads the job alert emails from Naukri, Indeed, Glassdoor and LinkedIn, for all of them or one, and lists the jobs under Jobs.")
+            Text("Hunt reads the job alert emails of the portals you choose, and lists the jobs under Jobs.")
             Text("It shows which jobs name one of your skills, and notes what else to know, such as the experience they ask for.")
             Text("You tick the jobs you want. JobPilot opens each one, you apply, and one tap brings you to the next.")
             Text("Activity keeps track of every job you applied to or skipped.")

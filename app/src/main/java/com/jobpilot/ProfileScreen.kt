@@ -40,7 +40,7 @@ fun Settings.inShort(): String = listOfNotNull(
 fun initials(name: String): String = name.split(' ').filter { it.isNotBlank() }.let { words -> listOfNotNull(words.firstOrNull(), words.drop(1).lastOrNull()) }
     .joinToString("") { it.take(1).uppercase() }
 
-/** Everything about the user on one page. Name and address come from Gmail; skills have a page of their own. Only the resumes are changed here. */
+/** Everything about the user on one page. Name and address come from Gmail; skills have a page of their own. Only the files are changed here. */
 @Composable
 fun ProfileScreen(model: MainViewModel, onBack: () -> Unit, openSkills: () -> Unit, openSites: () -> Unit) {
     val settings by model.settings.collectAsStateWithLifecycle()
@@ -61,7 +61,8 @@ fun ProfileScreen(model: MainViewModel, onBack: () -> Unit, openSkills: () -> Un
             }
         }
         if (!connected) SecondaryButton("Connect Gmail", openSites, Modifier.fillMaxWidth())
-        Resumes(model, settings.resumes)
+        Files(model, settings.files(letters = false), letters = false)
+        Files(model, settings.files(letters = true), letters = true)
         Section("My skills") {
             val (support, main) = settings.requirements.skills.partition { it.support }
             Text(if (main.isEmpty()) "No main skills yet." else main.joinToString { it.name })
@@ -73,16 +74,18 @@ fun ProfileScreen(model: MainViewModel, onBack: () -> Unit, openSkills: () -> Un
 }
 
 @Composable
-private fun Resumes(model: MainViewModel, resumes: List<Resume>) {
+private fun Files(model: MainViewModel, files: List<Resume>, letters: Boolean) {
+    val one = if (letters) "cover letter" else "resume"
     val context = LocalContext.current
     val problem by model.resumeProblem.collectAsStateWithLifecycle()
     var removing by remember { mutableStateOf<Resume?>(null) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) model.addResume(uri) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) model.addResume(uri, letters) }
     Section(
-        "My resumes",
-        "When a job site asks for your resume, tap My resume on the floating pilot. Then tap upload on the site, and it is at the top of the recent files, or under JobPilot in the menu.",
+        if (letters) "My cover letters" else "My resumes",
+        if (letters) "Optional, for sites that ask for one. It works like the resume: tap My cover letter on the floating pilot, then upload on the site."
+        else "Add it once, from wherever it is on your phone. When a job site asks for it, tap My resume on the floating pilot, then upload on the site, and pick it from the list. $FIND_FILE",
     ) {
-        resumes.forEach { resume ->
+        files.forEach { resume ->
             Column {
                 Text(resume.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Note(ResumeRules.size(resume.size))
@@ -97,16 +100,16 @@ private fun Resumes(model: MainViewModel, resumes: List<Resume>) {
                 }
             }
         }
-        problem?.let { Problem(it) }
+        problem?.takeIf { it.first == letters }?.let { Problem(it.second) }
         SecondaryButton(
-            if (resumes.isEmpty()) "Add my resume" else "Add another resume", { model.resumeProblem.value = null; pick.launch(ResumeRules.TYPES.toTypedArray()) },
-            Modifier.fillMaxWidth(), enabled = resumes.size < ResumeRules.MAX_COUNT,
+            if (files.isEmpty()) "Add my $one" else "Add another $one", { model.resumeProblem.value = null; pick.launch(ResumeRules.TYPES.toTypedArray()) },
+            Modifier.fillMaxWidth(), enabled = files.size < ResumeRules.MAX_COUNT,
         )
-        Note(if (resumes.size < ResumeRules.MAX_COUNT) "PDF or Word, up to 10 MB. JobPilot keeps its own copy." else "You have ${resumes.size} resumes, which is the most JobPilot keeps.")
+        Note(if (files.size < ResumeRules.MAX_COUNT) "PDF or Word, up to 10 MB. JobPilot keeps its own copy." else "You have ${files.size}, which is the most JobPilot keeps.")
     }
     removing?.let { resume ->
         AlertDialog(
-            onDismissRequest = { removing = null }, title = { Text("Remove this resume?") },
+            onDismissRequest = { removing = null }, title = { Text("Remove this $one?") },
             text = { Text("JobPilot deletes its copy of ${resume.name}. The file you added it from stays.") },
             confirmButton = { PrimaryButton("Remove", { removing = null; model.removeResume(resume.id) }) },
             dismissButton = { SecondaryButton("Cancel", { removing = null }) },

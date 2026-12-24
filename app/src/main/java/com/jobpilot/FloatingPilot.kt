@@ -79,7 +79,7 @@ fun FloatingPilot(app: JobPilotApp) {
             Tool(Icons.Filled.Refresh, "Open the job again") { app.rounds.openCurrent(app) }
             Tool(Icons.Filled.KeyboardArrowDown, "Make it small") { app.barSmall.value = true }
         }
-        ResumeLine(app, job.id)
+        FilesLine(app, job.id)
         val settled = rememberSettled(job.id)
         ButtonRow {
             SecondaryButton("Skip", { app.rounds.answer(job.id, Answer.SKIPPED) }, Modifier.weight(1f), enabled = settled)
@@ -88,36 +88,48 @@ fun FloatingPilot(app: JobPilotApp) {
     }
 }
 
+/** Android opens the folder used last, which need not be the recent files. */
+const val FIND_FILE = "If you don't see it there, tap the three lines and choose JobPilot."
+
 /**
- * Gets a resume ready for the job site's upload button: it becomes the newest file, so Android's file picker shows it first.
- * JobPilot cannot and does not put it into the page; the user picks it.
+ * Gets a resume or cover letter ready for the job site's upload button: it becomes the newest file, so Android's file picker
+ * shows it first. JobPilot cannot and does not put it into the page; the user picks it.
  */
 @Composable
-private fun ResumeLine(app: JobPilotApp, jobId: String) {
+private fun FilesLine(app: JobPilotApp, jobId: String) {
     val context = LocalContext.current
     val settings by app.store.settings.collectAsStateWithLifecycle()
-    var choosing by remember(jobId) { mutableStateOf(false) }
+    /** What the user is choosing between: true for the cover letters, false for the resumes. */
+    var choosing by remember(jobId) { mutableStateOf<Boolean?>(null) }
     var ready by remember(jobId) { mutableStateOf<String?>(null) }
-    val resumes = settings.resumes
-    fun use(resume: Resume) {
-        app.resumes.bringUp(resume.id)
-        ready = resume.name
-        choosing = false
+    fun use(file: Resume) {
+        app.resumes.bringUp(file.id)
+        ready = file.name
+        choosing = null
     }
-    when {
-        choosing -> Column {
+    choosing?.let { letters ->
+        Column {
             Note("Which one?")
-            resumes.forEach { QuietButton(it.name, { use(it) }) }
+            settings.files(letters).forEach { QuietButton(it.name, { use(it) }) }
         }
-        ready != null -> Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-            Text("$ready is ready", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Note("Now tap upload on the job site. It is first in Recent, or under JobPilot in the menu.")
-            if (resumes.size > 1) QuietButton("Use another", { choosing = true })
+        return
+    }
+    Column {
+        ready?.let {
+            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                Text("$it is ready", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                Note("Now tap upload on the job site and pick it. $FIND_FILE")
+            }
         }
-        resumes.isEmpty() -> QuietButton("Add my resume", {
+        if (settings.resumes.isEmpty()) QuietButton("Add my resume", {
             context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN_PROFILE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
-        else -> QuietButton("My resume", { resumes.singleOrNull()?.let(::use) ?: run { choosing = true } })
+        else Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            listOf(false, true).forEach { letters ->
+                val files = settings.files(letters)
+                if (files.isNotEmpty()) QuietButton(if (letters) "My cover letter" else "My resume", { files.singleOrNull()?.let(::use) ?: run { choosing = letters } })
+            }
+        }
     }
 }
 

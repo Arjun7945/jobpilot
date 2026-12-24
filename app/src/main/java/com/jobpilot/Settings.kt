@@ -27,21 +27,7 @@ data class Requirements(
     val excludedWords: List<String> = emptyList(),
     val minSalaryLpa: Int = 0,
     val hiddenCompanies: List<String> = emptyList(),
-) {
-    companion object {
-        /** Versions up to 1.0 had these built in and did not save them, so an update has to write them down. */
-        val BUILT_IN_1_0 = Requirements(
-            titles = listOf(
-                "Java Developer", "Java Full Stack Developer", "Full Stack Developer", "Backend Developer",
-                "Spring Boot Developer", "Software Engineer", "Flutter Developer",
-            ),
-            skills = listOf(
-                "Java", "Spring Boot", "Microservices", "Flutter", "REST API", "PostgreSQL", "MySQL", "Docker", "Kubernetes",
-            ).map { Skill(it) },
-            years = 3, excludedWords = listOf("PHP", ".NET", "Sales", "Intern"),
-        )
-    }
-}
+)
 
 @Serializable
 data class Settings(
@@ -51,8 +37,6 @@ data class Settings(
     val disabledSources: Set<Source> = emptySet(),
     val senders: Map<Source, List<String>> = Source.entries.associateWith { it.defaultSenders },
     val requirements: Requirements = Requirements(),
-    /** False only for settings saved by 1.0 or older, whose [requirements] still relied on the built-in lists. */
-    val ownLists: Boolean = false,
     val priorityOn: Boolean = false,
     /** Percentage of each site's alert emails to read while [priorityOn]. A missing site counts as 100. */
     val effort: Map<Source, Int> = emptyMap(),
@@ -61,6 +45,7 @@ data class Settings(
     val name: String = "",
     /** Their line of work as a [Profession] name. */
     val field: String = "",
+    /** Resumes and cover letters, see [files]. */
     val resumes: List<Resume> = emptyList(),
     /** True until a new user has finished or skipped the guided first start, which goes on at [guideStep]. */
     val guiding: Boolean = false,
@@ -75,6 +60,9 @@ data class Settings(
 ) {
     /** The user's full name, or "" when it is not known. */
     val fullName: String get() = gmailName.ifBlank { name }
+
+    /** The cover letters, or the resumes. */
+    fun files(letters: Boolean): List<Resume> = resumes.filter { it.letter == letters }
 
     val enabledSenders: Map<Source, List<String>>
         get() = senders.filterKeys { it !in disabledSources }.filterValues { it.isNotEmpty() }
@@ -104,26 +92,12 @@ private val SITES_2 = setOf(Source.FOUNDIT, Source.CUTSHORT, Source.INSTAHYRE, S
 private fun Settings.knowNewSites(): Settings =
     if (sites >= 2) this else copy(sites = 2, disabledSources = disabledSources + SITES_2, senders = SITES_2.associateWith { it.defaultSenders } + senders)
 
-fun firstSettings() = Settings(ownLists = true, guiding = true).knowNewSites()
+fun firstSettings() = Settings(guiding = true).knowNewSites()
 
-/**
- * Reads saved settings. Whatever 1.0 left out because it equalled its built-in lists is filled in from them, once. Up to 2.1
- * the date and the places were requirements; they become the filter.
- */
+/** Reads saved settings. Up to 2.1 the date and the places were requirements; they become the filter. */
 fun readSettings(text: String, json: Json): Settings {
     val saved = json.parseToJsonElement(text).jsonObject["requirements"]?.jsonObject.orEmpty()
-    val settings = json.decodeFromString<Settings>(text).let { if (isOldFilter(saved)) it.copy(filter = oldFilter(saved)) else it }.knowNewSites()
-    if (settings.ownLists) return settings
-    val (req, old) = settings.requirements to Requirements.BUILT_IN_1_0
-    return settings.copy(
-        ownLists = true,
-        requirements = req.copy(
-            titles = if ("titles" in saved) req.titles else old.titles,
-            skills = if ("skills" in saved) req.skills else old.skills,
-            years = if ("years" in saved) req.years else old.years,
-            excludedWords = if ("excludedWords" in saved) req.excludedWords else old.excludedWords,
-        ),
-    )
+    return json.decodeFromString<Settings>(text).let { if (isOldFilter(saved)) it.copy(filter = oldFilter(saved)) else it }.knowNewSites()
 }
 
 private val OLD_FILTER = setOf("locations", "includeRemote", "postedWithinDays")
@@ -139,7 +113,7 @@ private fun oldFilter(requirements: Map<String, JsonElement>) = JobFilter(
 /** True for settings that [readSettings] had to convert, so the result has to be saved at once. */
 fun needsSaving(text: String, json: Json): Boolean {
     val root = json.parseToJsonElement(text).jsonObject
-    return "ownLists" !in root || "sites" !in root || isOldFilter(root["requirements"]?.jsonObject.orEmpty())
+    return "sites" !in root || isOldFilter(root["requirements"]?.jsonObject.orEmpty())
 }
 
 /** Outcome of the latest check, shown on the Home screen. */

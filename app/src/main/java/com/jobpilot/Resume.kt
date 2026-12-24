@@ -11,17 +11,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
-/** A resume the user added. The file itself is in JobPilot's private folder, under [id]. [usedAt] puts it first in the file picker. */
+/** A resume, or a cover [letter], that the user added. The file itself is in JobPilot's private folder, under [id]. [usedAt] puts it first in the file picker. */
 @Serializable
-data class Resume(val id: String, val name: String, val type: String, val size: Long, val usedAt: Long)
+data class Resume(val id: String, val name: String, val type: String, val size: Long, val usedAt: Long, val letter: Boolean = false)
 
-/** What JobPilot accepts as a resume: rules only, so they can be tested. */
+/** What JobPilot accepts as a resume or cover letter: rules only, so they can be tested. */
 object ResumeRules {
     const val PDF = "application/pdf"
     const val DOC = "application/msword"
     const val DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     val TYPES = listOf(PDF, DOC, DOCX)
     const val MAX_BYTES = 10L * 1024 * 1024
+    /** For resumes, and again for cover letters. */
     const val MAX_COUNT = 5
     private const val MAX_NAME = 80
 
@@ -34,11 +35,11 @@ object ResumeRules {
     }
 
     /** A name that is safe to show and that ends as its [type] should, because job sites look at the ending. */
-    fun cleanName(name: String, type: String): String {
+    fun cleanName(name: String, type: String, letter: Boolean = false): String {
         val ending = when (type) { PDF -> ".pdf"; DOC -> ".doc"; else -> ".docx" }
         val base = name.substringAfterLast('/').substringAfterLast('\\').filterNot { it.isISOControl() }.trim()
             .let { if (it.endsWith(ending, ignoreCase = true)) it.dropLast(ending.length) else it }.trim().take(MAX_NAME)
-        return base.ifEmpty { "Resume" } + ending
+        return base.ifEmpty { if (letter) "Cover letter" else "Resume" } + ending
     }
 
     fun size(bytes: Long): String = if (bytes < 1024 * 1024) "${(bytes / 1024).coerceAtLeast(1)} KB" else "${bytes * 10 / (1024 * 1024) / 10.0} MB"
@@ -46,7 +47,7 @@ object ResumeRules {
     private fun ByteArray.startsWith(vararg bytes: Int) = size >= bytes.size && bytes.indices.all { this[it] == bytes[it].toByte() }
 }
 
-/** Keeps the user's resumes. Other apps get one only when the user picks it in Android's file picker, see [ResumeProvider]. */
+/** Keeps the user's resumes and cover letters. Other apps get one only when the user picks it in Android's file picker, see [ResumeProvider]. */
 class ResumeStore(private val context: Context, private val store: SettingsStore) {
     private val folder get() = File(context.filesDir, "resumes")
     private val authority = "${context.packageName}.resumes"
@@ -59,8 +60,8 @@ class ResumeStore(private val context: Context, private val store: SettingsStore
     fun uri(id: String): Uri = DocumentsContract.buildDocumentUri(authority, id)
 
     /** Copies the file behind [from]. Returns what went wrong, in words for the user, or null when it worked. */
-    suspend fun add(from: Uri): String? = withContext(Dispatchers.IO) {
-        if (all().size >= ResumeRules.MAX_COUNT) return@withContext "You can keep ${ResumeRules.MAX_COUNT} resumes. Remove one first."
+    suspend fun add(from: Uri, letter: Boolean): String? = withContext(Dispatchers.IO) {
+        if (store.settings.value.files(letter).size >= ResumeRules.MAX_COUNT) return@withContext "You can keep ${ResumeRules.MAX_COUNT}. Remove one first."
         val id = UUID.randomUUID().toString()
         val target = File(folder, id)
         var kept = false
@@ -72,7 +73,7 @@ class ResumeStore(private val context: Context, private val store: SettingsStore
             val size = input.use { source -> target.outputStream().use { copy(source, it) } } ?: return@withContext "This file is larger than 10 MB. Job sites want a smaller one."
             val head = target.inputStream().use { file -> ByteArray(4).let { it.copyOf(file.read(it).coerceAtLeast(0)) } }
             val type = ResumeRules.typeOf(head, given) ?: return@withContext "This is not a PDF or Word file."
-            store.update { it.copy(resumes = it.resumes + Resume(id, ResumeRules.cleanName(given, type), type, size, System.currentTimeMillis())) }
+            store.update { it.copy(resumes = it.resumes + Resume(id, ResumeRules.cleanName(given, type, letter), type, size, System.currentTimeMillis(), letter)) }
             kept = true
             changed()
             null

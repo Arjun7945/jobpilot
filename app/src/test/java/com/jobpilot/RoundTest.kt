@@ -189,6 +189,21 @@ class RoundTest {
     }
 
     @Test
+    fun `cover letters are kept apart from resumes`() {
+        val (cv, letter) = Resume("a", "cv.pdf", ResumeRules.PDF, 5, 7) to Resume("b", "letter.pdf", ResumeRules.PDF, 5, 7, letter = true)
+        val both = readSettings(json.encodeToString(firstSettings().copy(resumes = listOf(cv, letter))), json)
+        assertEquals(listOf(cv) to listOf(letter), both.files(letters = false) to both.files(letters = true))
+        val before = """{"sites":2,"resumes":[{"id":"a","name":"cv.pdf","type":"application/pdf","size":5,"usedAt":7}]}"""
+        assertEquals("a file added in 3.2 is a resume", listOf(cv), readSettings(before, json).files(letters = false))
+    }
+
+    @Test
+    fun `Android's own button is noticed only when it is JobPilot's`() {
+        assertTrue(isShortcutFor("com.jobpilot", "x.y/x.y.Z:com.jobpilot/com.jobpilot.FillService"))
+        listOf(null, "", "com.jobpilot.debug/com.jobpilot.FillService", "x.y/com.jobpilot.Z").forEach { assertFalse("$it", isShortcutFor("com.jobpilot", it)) }
+    }
+
+    @Test
     fun `only real PDF and Word files are resumes`() {
         fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
         val (pdf, zip, old) = Triple("%PDF-1.7".toByteArray(), bytes(0x50, 0x4B, 3, 4), bytes(0xD0, 0xCF, 0x11, 0xE0))
@@ -208,6 +223,7 @@ class RoundTest {
         assertEquals("passwd.pdf", ResumeRules.cleanName("../../etc/passwd", ResumeRules.PDF))
         assertEquals("b.docx", ResumeRules.cleanName("C:\\a\\b.docx", ResumeRules.DOCX))
         assertEquals("Resume.pdf", ResumeRules.cleanName(" \n.pdf", ResumeRules.PDF))
+        assertEquals("Cover letter.pdf", ResumeRules.cleanName("", ResumeRules.PDF, letter = true))
         assertEquals(84, ResumeRules.cleanName("x".repeat(300), ResumeRules.PDF).length)
         assertEquals(listOf("1 KB", "378 KB", "2.5 MB"), listOf(10L, 387306L, 2621440L).map(ResumeRules::size))
     }
@@ -250,7 +266,7 @@ class RoundTest {
         )
         assertEquals(listOf(Skill("Java"), Skill("Git", support = true)), s.requirements.skills)
         assertEquals(listOf(3, "a@b.c", Source.INDEED, JobFilter(1, setOf("Kerala")), false), listOf(s.requirements.years, s.gmailAddress, s.jobsSite, s.filter, s.guiding))
-        assertTrue(firstSettings().guiding && firstSettings().ownLists)
+        assertTrue(firstSettings().guiding)
     }
 
     @Test

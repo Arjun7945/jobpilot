@@ -11,7 +11,11 @@ import org.junit.Test
 
 class JobMatcherTest {
     private val now = 1_800_000_000_000L
-    private val req = Requirements.BUILT_IN_1_0
+    private val req = Requirements(
+        titles = listOf("Java Developer", "Java Full Stack Developer", "Full Stack Developer", "Backend Developer", "Spring Boot Developer", "Software Engineer", "Flutter Developer"),
+        skills = listOf("Java", "Spring Boot", "Microservices", "Flutter", "REST API", "PostgreSQL", "MySQL", "Docker", "Kubernetes").map { Skill(it) },
+        years = 3, excludedWords = listOf("PHP", ".NET", "Sales", "Intern"),
+    )
 
     private fun job(
         title: String = "Java Developer", company: String = "Acme", location: String = "Pune, Maharashtra",
@@ -174,20 +178,18 @@ class JobMatcherTest {
     }
 
     @Test
-    fun `settings from 1_0 keep their built-in lists, new ones start empty`() {
+    fun `older settings keep what the user chose, and nothing is built in`() {
         val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
         val old = readSettings("""{"requirements":{"locations":["Kochi","Thrissur"],"minSalaryLpa":4},"practice":true}""", json)
-        assertEquals(Requirements.BUILT_IN_1_0.copy(minSalaryLpa = 4), old.requirements)
+        assertEquals(Requirements(minSalaryLpa = 4), old.requirements)
         assertEquals(JobFilter(places = setOf("Kochi, Kerala", "Thrissur, Kerala")), old.filter)
-        assertTrue(old.ownLists)
         val changed = readSettings("""{"requirements":{"titles":["Android Developer"],"years":5}}""", json).requirements
         assertEquals(listOf("Android Developer"), changed.titles)
         assertEquals(5, changed.years)
-        assertEquals(Requirements.BUILT_IN_1_0.skills, changed.skills)
-        // Once carried over, a list the user emptied stays empty.
-        val saved = json.encodeToString(old.copy(requirements = old.requirements.copy(excludedWords = emptyList())))
-        assertTrue(readSettings(saved, json).requirements.excludedWords.isEmpty())
-        assertTrue(Settings().requirements.skills.isEmpty() && Settings().requirements.titles.isEmpty())
+        assertTrue(changed.skills.isEmpty())
+        assertEquals(old, readSettings(json.encodeToString(old), json))
+        assertEquals("a new user starts with no lists, no name and no address", Requirements(), firstSettings().requirements)
+        assertEquals(listOf("", "", "", ""), firstSettings().run { listOf(gmailAddress, gmailName, name, field) })
     }
 
     @Test

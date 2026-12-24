@@ -43,13 +43,14 @@ fun SettingsScreen(model: MainViewModel, links: SettingsLinks) {
     val skills = settings.requirements.skills
     val bar = rememberMayShowBar()
     val reads = rememberServiceOn()
+    val shortcut = rememberShortcutOn()
 
     FormPage("Settings") {
         Column {
-            MenuRow("Profile", listOf(settings.fullName, if (settings.resumes.isEmpty()) "no resume yet" else settings.resumes.maxBy { it.usedAt }.name).filter { it.isNotBlank() }.joinToString().replaceFirstChar { it.uppercase() }, settings.resumes.isEmpty(), links.profile)
+            MenuRow("Profile", listOf(settings.fullName, settings.files(letters = false).maxByOrNull { it.usedAt }?.name ?: "no resume yet").filter { it.isNotBlank() }.joinToString().replaceFirstChar { it.uppercase() }, settings.files(letters = false).isEmpty(), links.profile)
             MenuRow("My skills and preferences", if (skills.isEmpty()) "No skills yet" else skills.take(4).joinToString { it.name } + if (skills.size > 4) " and ${skills.size - 4} more" else "", skills.isEmpty(), links.skills)
             MenuRow("Gmail and job sites", if (connected) "Connected as ${settings.gmailAddress}" else "Gmail is not connected", !connected, links.sites)
-            MenuRow("Permissions", (if (bar) "Floating pilot is on" else "Floating pilot is off") + if (reads) ", full details on" else "", !bar, links.permissions)
+            MenuRow("Permissions", if (shortcut) "A JobPilot button is always on your screen. See how to remove it" else (if (bar) "Floating pilot is on" else "Floating pilot is off") + if (reads) ", full details on" else "", !bar || shortcut, links.permissions)
             MenuRow("Start fresh", "Clear the jobs found so far, or everything", false, links.fresh)
             Rule()
         }
@@ -141,7 +142,7 @@ fun FreshScreen(model: MainViewModel, onBack: () -> Unit) {
         Section("Clear everything", "Also clears the jobs you applied to, skipped or hid, and all of your Activity.") {
             SecondaryButton("Clear everything", { asking = true }, Modifier.fillMaxWidth(), enabled = free)
         }
-        Note("Both keep your profile, resumes, skills, settings and Gmail.")
+        Note("Both keep your profile, resumes, cover letters, skills, settings and Gmail.")
     }
     asking?.let { everything ->
         AlertDialog(

@@ -102,11 +102,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun changeFilter(change: (JobFilter) -> JobFilter) = update { it.copy(filter = change(it.filter)) }
 
-    /** Why the last file could not be added as a resume. */
-    val resumeProblem = MutableStateFlow<String?>(null)
+    /** Why the last file could not be added, and whether it was to be a cover letter. */
+    val resumeProblem = MutableStateFlow<Pair<Boolean, String>?>(null)
 
-    fun addResume(from: Uri) {
-        viewModelScope.launch { resumeProblem.value = app.resumes.add(from) }
+    fun addResume(from: Uri, letter: Boolean) {
+        viewModelScope.launch { resumeProblem.value = app.resumes.add(from, letter)?.let { letter to it } }
     }
 
     fun removeResume(id: String) {

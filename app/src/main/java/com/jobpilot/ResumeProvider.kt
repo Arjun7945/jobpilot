@@ -11,7 +11,7 @@ import android.provider.DocumentsProvider
 import java.io.FileNotFoundException
 
 /**
- * Shows the user's resumes in Android's own file picker, as "JobPilot" and among the recent files. Only that picker may ask
+ * Shows the user's resumes and cover letters in Android's own file picker, as "JobPilot" and among the recent files. Only that picker may ask
  * here (the manifest demands a permission that apps cannot get), and a job site receives just the file the user taps.
  * Nothing can be changed from outside.
  */
@@ -21,17 +21,17 @@ class ResumeProvider : DocumentsProvider() {
 
     override fun onCreate() = true
 
-    /** Without a resume JobPilot is not listed at all. */
+    /** Without a file JobPilot is not listed at all. */
     override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(projection ?: ROOT_COLUMNS).apply {
         if (app.resumes.all().isEmpty()) return@apply
         newRow().add(Root.COLUMN_ROOT_ID, ROOT).add(Root.COLUMN_DOCUMENT_ID, ROOT).add(Root.COLUMN_TITLE, app.applicationInfo.loadLabel(app.packageManager))
-            .add(Root.COLUMN_SUMMARY, "My resumes").add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
+            .add(Root.COLUMN_SUMMARY, "Resumes and cover letters").add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
             .add(Root.COLUMN_FLAGS, Root.FLAG_LOCAL_ONLY or Root.FLAG_SUPPORTS_RECENTS).add(Root.COLUMN_MIME_TYPES, ResumeRules.TYPES.joinToString("\n"))
     }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor = MatrixCursor(projection ?: COLUMNS).apply {
         if (documentId == ROOT) {
-            newRow().add(Document.COLUMN_DOCUMENT_ID, ROOT).add(Document.COLUMN_DISPLAY_NAME, "My resumes")
+            newRow().add(Document.COLUMN_DOCUMENT_ID, ROOT).add(Document.COLUMN_DISPLAY_NAME, "My files")
                 .add(Document.COLUMN_MIME_TYPE, Document.MIME_TYPE_DIR).add(Document.COLUMN_FLAGS, 0)
         } else addResume(app.resumes.all().firstOrNull { it.id == documentId } ?: throw FileNotFoundException("No such resume"))
     }

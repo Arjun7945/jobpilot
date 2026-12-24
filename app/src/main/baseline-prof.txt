@@ -1,0 +1,15 @@
+# Compiled at install, so pages are quick from the first time they are opened.
+# Compose brings rules for its usual work, but not for what it does while an accessibility service is on. Form filling is
+# one, so that code runs all the time here, and slow phones notice when it is interpreted. Hence all of it.
+HSPLcom/jobpilot/**->**(**)**
+Lcom/jobpilot/**;
+HSPLandroidx/compose/**->**(**)**
+Landroidx/compose/**;
+HSPLandroidx/collection/**->**(**)**
+Landroidx/collection/**;
+HSPLandroidx/lifecycle/**->**(**)**
+Landroidx/lifecycle/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlinx/coroutines/**;
+HSPLkotlin/**->**(**)**
+Lkotlin/**;

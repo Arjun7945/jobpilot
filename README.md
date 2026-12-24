@@ -1,2 +1,83 @@
-# jobpilot
-An app helps you apply for you jobs easily 
+# JobPilot
+
+An Android app that takes the running around out of applying for jobs. It collects the jobs from your job alert emails, shows which ones ask for your skills, and takes you to the ones you pick, one after the other. **You apply; JobPilot opens the next job and keeps track.**
+
+It works for any profession: you add your own skills and job titles.
+
+## Get the app
+
+**[Download the latest APK](https://github.com/Arjun7945/jobpilot/releases/latest)** (Android 12 or newer)
+
+1. Open the link on your phone and download the file that ends in `.apk`.
+2. Open it. Android asks whether your browser may install apps: allow it, go back, and tap **Install**.
+3. Open JobPilot. It guides you through the setup, which takes about 10 minutes.
+
+On newer Android versions, a switch can be blocked with the words "Restricted setting". Then open Settings > Apps > JobPilot, tap the three dots, and choose **Allow restricted settings**.
+
+To update, install the newer APK over the old one. Your data stays.
+
+**You need** a Gmail account that receives job alerts, with 2-Step Verification switched on. JobPilot uses a Google *app password*, and the setup shows where to make one.
+
+## What it does
+
+- **Hunt**: reads the alert emails of the portals you tick, and shows each job as it comes in.
+- **Find my job alerts**: looks at senders and subjects to tell you which portals already write to you.
+- **Jobs**: every job, marked by colour and in words. Orange asks for your skills, grey doesn't say, red is not for you.
+- **Pilot**: tick the jobs you want. JobPilot opens the first one in its own app or website. A small floating pilot, which you can drag anywhere, shows "Job 2 of 5" with **Done, next** and **Skip**.
+- **Activity**: where you applied, what you skipped, and the week at a glance.
+- **Filter**: by date, and by states and cities of India.
+- **Read full details** (optional): alert emails show only a few lines, so JobPilot can open jobs in the Indeed or Glassdoor app and read their descriptions.
+
+| Portal | How JobPilot reads it |
+|---|---|
+| Naukri, Indeed, Glassdoor, LinkedIn, foundit, Cutshort, Instahyre | Their job alert emails |
+| Career pages of companies such as Capgemini and Wipro | Alert emails sent through jobs2web.com |
+
+No alerts, no jobs: switch on job alerts at each portal first. JobPilot does not search inside the job apps.
+
+## What it never does
+
+- It never fills in or sends an application.
+- It never automates LinkedIn or Naukri. It opens their links and nothing more.
+
+## Your privacy
+
+- There is no JobPilot server, no account, no ads and no tracking. Jobs, skills and settings stay on your phone.
+- Gmail is opened read-only, straight from your phone. The app password is stored encrypted. You can remove it in Settings, and withdraw it in your Google account at any time.
+- The floating pilot reads nothing from the app below it.
+
+| Permission | What for |
+|---|---|
+| Display over other apps | The floating pilot. Without it you use the buttons in the notification |
+| Notifications | The job you are at, with Done and Skip |
+| Accessibility (optional) | Only for Read full details, and only in the Indeed and Glassdoor apps |
+
+## Good to know
+
+- JobPilot has been tested on one phone with Android 12. Other phones should work, but haven't been tried.
+- A portal can change its emails at any time. If a hunt suddenly finds nothing, please open an issue. Remove personal links from any email you paste, because some of them sign you in.
+- JobPilot is not connected to any of the portals named here. Their names belong to their owners.
+
+## Build it yourself
+
+You need JDK 17 or newer and the Android SDK (platform 35).
+
+```sh
+./gradlew testDebugUnitTest   # the tests
+./gradlew assembleDebug       # installs next to the released app, with its own data
+./gradlew assembleRelease     # optimised
+```
+
+Without a signing key, release builds are signed with your own debug key. To use a key of yours, point the Gradle property `jobpilot.signing` to a properties file with `storeFile`, `keyAlias` and `password`. Never commit it.
+
+Written in Kotlin with Jetpack Compose. The code is in `app/src/main/java/com/jobpilot`: `AlertParser.kt` reads the emails, `JobMatcher.kt` compares them with your skills, and `Rounds.kt` takes you through the jobs.
+
+### Add a portal
+
+1. Add it to `Source` in `Jobs.kt`, with the address its alerts come from and the hosts its links may point to.
+2. Write its reader in `AlertParser.kt`.
+3. Add a test to `AlertParserTest.kt` with a made-up email in the same layout. Never use a real one: alert links often contain a login.
+
+## Licence
+
+[Apache License 2.0](LICENSE). The fonts Geist and Geist Mono come under the SIL Open Font License; see `app/src/main/assets/font-licenses`.

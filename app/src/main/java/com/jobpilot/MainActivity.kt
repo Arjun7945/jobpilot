@@ -42,13 +42,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
-    private var openPilot by mutableStateOf(false)
+    /** The page an intent asks for. */
+    private var asked by mutableStateOf<Screen?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) readIntent(intent)
-        setContent { JobPilotTheme { MainScreen(openPilot, onPilotOpened = { openPilot = false }) } }
+        setContent { JobPilotTheme { MainScreen(asked, onOpened = { asked = null }) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -70,11 +71,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readIntent(intent: Intent) {
-        openPilot = intent.getBooleanExtra(OPEN_PILOT, false)
+        asked = when {
+            intent.getBooleanExtra(OPEN_PROFILE, false) -> Screen.PROFILE
+            intent.getBooleanExtra(OPEN_PILOT, false) -> Screen.PILOT
+            else -> null
+        }
     }
 
     companion object {
         const val OPEN_PILOT = "openPilot"
+        const val OPEN_PROFILE = "openProfile"
     }
 }
 
@@ -90,6 +96,7 @@ private enum class Screen(val label: String, val isTab: Boolean = false, val ico
     SETTINGS("Settings", true, Icons.Filled.Settings),
     GUIDE("How it works"),
     ABOUT("About JobPilot"),
+    PROFILE("Profile"),
     SKILLS("My skills and preferences"),
     SITES("Gmail and job sites"),
     PERMISSIONS("Permissions"),
@@ -97,7 +104,7 @@ private enum class Screen(val label: String, val isTab: Boolean = false, val ico
 }
 
 @Composable
-private fun MainScreen(openPilot: Boolean, onPilotOpened: () -> Unit, model: MainViewModel = viewModel()) {
+private fun MainScreen(asked: Screen?, onOpened: () -> Unit, model: MainViewModel = viewModel()) {
     /** The open tab, then the pages opened on top of it, so Back always returns to where the user came from. */
     var path by rememberSaveable { mutableStateOf(listOf(if (model.settings.value.guiding) Screen.GUIDE else Screen.HUNT)) }
     var list by rememberSaveable { mutableStateOf(JobList.ALL) }
@@ -108,10 +115,10 @@ private fun MainScreen(openPilot: Boolean, onPilotOpened: () -> Unit, model: Mai
     fun back() {
         path = if (path.size > 1) path.dropLast(1) else listOf(Screen.HUNT)
     }
-    LaunchedEffect(openPilot) {
-        if (openPilot) {
-            open(Screen.PILOT)
-            onPilotOpened()
+    LaunchedEffect(asked) {
+        if (asked != null) {
+            path = if (asked.isTab) listOf(asked) else listOf(Screen.SETTINGS, asked)
+            onOpened()
         }
     }
     BackHandler(enabled = path != listOf(Screen.HUNT)) { back() }
@@ -129,11 +136,12 @@ private fun MainScreen(openPilot: Boolean, onPilotOpened: () -> Unit, model: Mai
                 Screen.SETTINGS -> SettingsScreen(
                     model,
                     SettingsLinks(
-                        skills = { open(Screen.SKILLS) }, sites = { open(Screen.SITES) }, permissions = { open(Screen.PERMISSIONS) }, fresh = { open(Screen.FRESH) },
+                        profile = { open(Screen.PROFILE) }, skills = { open(Screen.SKILLS) }, sites = { open(Screen.SITES) }, permissions = { open(Screen.PERMISSIONS) }, fresh = { open(Screen.FRESH) },
                     ),
                 )
                 Screen.GUIDE -> GuideScreen(model, onDone = { open(Screen.HUNT) })
                 Screen.ABOUT -> AboutScreen(::back)
+                Screen.PROFILE -> ProfileScreen(model, ::back, openSkills = { open(Screen.SKILLS) }, openSites = { open(Screen.SITES) })
                 Screen.SKILLS -> FiltersScreen(model, ::back)
                 Screen.SITES -> SitesScreen(model, ::back)
                 Screen.PERMISSIONS -> PermissionsScreen(::back)

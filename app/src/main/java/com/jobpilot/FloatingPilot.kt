@@ -1,5 +1,6 @@
 package com.jobpilot
 
+import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -30,7 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -41,10 +44,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -73,11 +79,45 @@ fun FloatingPilot(app: JobPilotApp) {
             Tool(Icons.Filled.Refresh, "Open the job again") { app.rounds.openCurrent(app) }
             Tool(Icons.Filled.KeyboardArrowDown, "Make it small") { app.barSmall.value = true }
         }
+        ResumeLine(app, job.id)
         val settled = rememberSettled(job.id)
         ButtonRow {
             SecondaryButton("Skip", { app.rounds.answer(job.id, Answer.SKIPPED) }, Modifier.weight(1f), enabled = settled)
             PrimaryButton(if (now.isLast) "Done, finish" else "Done, next", { app.rounds.answer(job.id, Answer.APPLIED) }, Modifier.weight(1.6f), enabled = settled)
         }
+    }
+}
+
+/**
+ * Gets a resume ready for the job site's upload button: it becomes the newest file, so Android's file picker shows it first.
+ * JobPilot cannot and does not put it into the page; the user picks it.
+ */
+@Composable
+private fun ResumeLine(app: JobPilotApp, jobId: String) {
+    val context = LocalContext.current
+    val settings by app.store.settings.collectAsStateWithLifecycle()
+    var choosing by remember(jobId) { mutableStateOf(false) }
+    var ready by remember(jobId) { mutableStateOf<String?>(null) }
+    val resumes = settings.resumes
+    fun use(resume: Resume) {
+        app.resumes.bringUp(resume.id)
+        ready = resume.name
+        choosing = false
+    }
+    when {
+        choosing -> Column {
+            Note("Which one?")
+            resumes.forEach { QuietButton(it.name, { use(it) }) }
+        }
+        ready != null -> Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+            Text("$ready is ready", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            Note("Now tap upload on the job site. It is first in Recent, or under JobPilot in the menu.")
+            if (resumes.size > 1) QuietButton("Use another", { choosing = true })
+        }
+        resumes.isEmpty() -> QuietButton("Add my resume", {
+            context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN_PROFILE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        })
+        else -> QuietButton("My resume", { resumes.singleOrNull()?.let(::use) ?: run { choosing = true } })
     }
 }
 

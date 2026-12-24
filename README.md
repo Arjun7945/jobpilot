@@ -24,6 +24,8 @@ To update, install the newer APK over the old one. Your data stays.
 - **Find my job alerts**: looks at senders and subjects to tell you which portals already write to you.
 - **Jobs**: every job, marked by colour and in words. Orange asks for your skills, grey doesn't say, red is not for you.
 - **Pilot**: tick the jobs you want. JobPilot opens the first one in its own app or website. A small floating pilot, which you can drag anywhere, shows "Job 2 of 5" with **Done, next** and **Skip**.
+- **My resume**: add up to five resumes once. When a site asks for one, tap **My resume** on the floating pilot, then upload on the site: your resume is first in Android's file picker. You pick it yourself. An app with its own upload screen may not offer that picker.
+- **Profile**: your name and address from Gmail, your resumes and your skills on one page.
 - **Activity**: where you applied, what you skipped, and the week at a glance.
 - **Filter**: by date, and by states and cities of India.
 - **Read full details** (optional): alert emails show only a few lines, so JobPilot can open jobs in the Indeed or Glassdoor app and read their descriptions.
@@ -42,8 +44,10 @@ No alerts, no jobs: switch on job alerts at each portal first. JobPilot does not
 
 ## Your privacy
 
-- There is no JobPilot server, no account, no ads and no tracking. Jobs, skills and settings stay on your phone.
+- There is no JobPilot server, no account, no ads and no tracking. Jobs, skills, resumes and settings stay on your phone.
 - Gmail is opened read-only, straight from your phone. The app password is stored encrypted. You can remove it in Settings, and withdraw it in your Google account at any time.
+- Your name comes from the sender line of your latest sent emails. JobPilot doesn't read their text or who they went to.
+- Resumes are in JobPilot's private folder. Other apps and sites get only the file you pick.
 - The floating pilot reads nothing from the app below it.
 
 | Permission | What for |

@@ -87,7 +87,7 @@ fun GuideScreen(model: MainViewModel, onDone: () -> Unit) {
                 GuideStep.SKILLS -> Skills(model, settings)
                 GuideStep.WISHES -> Wishes(model, settings)
                 GuideStep.GMAIL -> {
-                    Text("Your job alerts arrive in Gmail. JobPilot reads them there, on this phone, and changes nothing.")
+                    Text("Your job alerts arrive in Gmail. JobPilot reads them there, on this phone, and changes nothing. It also takes your name from an email you sent.")
                     GmailSection(model, settings)
                 }
                 GuideStep.PORTALS -> {
@@ -129,10 +129,6 @@ private fun Part(picture: Painter, title: String, text: String) = Row(horizontal
 
 @Composable
 private fun You(model: MainViewModel, settings: Settings) {
-    var name by rememberSaveable { mutableStateOf(settings.name) }
-    Section("Your name", "Only to greet you. It stays on this phone.") {
-        Field(name, { name = it; model.update { s -> s.copy(name = it.trim()) } }, "First name")
-    }
     Section("Your line of work", "JobPilot suggests skills and job titles for it. You can add any others.") {
         Choices<Profession?>(Profession.entries.map { it to it.label }, Profession.of(settings.field)) { pick -> model.update { it.copy(field = pick?.name.orEmpty()) } }
     }
@@ -189,7 +185,7 @@ private fun Wishes(model: MainViewModel, settings: Settings) {
 private fun Ready(settings: Settings, missing: List<String>, bar: Boolean) {
     val todo = missing + listOfNotNull("the floating pilot".takeIf { !bar })
     val state = if (todo.isEmpty()) "Everything is set" else "Almost there"
-    Text(if (settings.name.isBlank()) "$state." else "$state, ${settings.name}.", style = MaterialTheme.typography.headlineSmall)
+    Text(if (settings.fullName.isBlank()) "$state." else "$state, ${settings.fullName}.", style = MaterialTheme.typography.headlineSmall)
     Column {
         FigureRow("Skills", "${settings.requirements.skills.size}")
         Rule()

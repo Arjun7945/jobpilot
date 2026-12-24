@@ -2,6 +2,7 @@ package com.jobpilot
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
@@ -101,6 +102,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun changeFilter(change: (JobFilter) -> JobFilter) = update { it.copy(filter = change(it.filter)) }
 
+    /** Why the last file could not be added as a resume. */
+    val resumeProblem = MutableStateFlow<String?>(null)
+
+    fun addResume(from: Uri) {
+        viewModelScope.launch { resumeProblem.value = app.resumes.add(from) }
+    }
+
+    fun removeResume(id: String) {
+        viewModelScope.launch { app.resumes.remove(id) }
+    }
+
+    fun resumeUri(id: String): Uri = app.resumes.uri(id)
+
     fun checkNow() = app.scheduler.checkNow()
 
     private val _finder = MutableStateFlow<Finder>(Finder.Idle)
@@ -193,9 +207,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _gmail.value = GmailState.Checking
         viewModelScope.launch {
             _gmail.value = try {
-                withContext(Dispatchers.IO) { GmailClient(address.trim(), password).checkLogin() }
+                val name = withContext(Dispatchers.IO) { GmailClient(address.trim(), password).signIn() }
                 app.store.savePassword(password)
-                update { it.copy(gmailAddress = address.trim()) }
+                update { it.copy(gmailAddress = address.trim(), gmailName = name.orEmpty()) }
                 GmailState.Idle
             } catch (e: AuthenticationFailedException) {
                 GmailState.Failed("Gmail rejected the sign-in. Use a 16-letter app password, not your normal password.")
@@ -205,7 +219,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun disconnectGmail() = app.store.forgetPassword()
+    fun disconnectGmail() {
+        app.store.forgetPassword()
+        update { it.copy(gmailName = "") }
+    }
+
+    private var askedForName = false
+
+    /** For those who connected Gmail before JobPilot showed their name. Tried once each time the app runs. */
+    fun loadName() {
+        val settings = settings.value
+        if (askedForName || settings.gmailName.isNotEmpty() || !hasPassword.value) return
+        askedForName = true
+        viewModelScope.launch {
+            val name = try {
+                withContext(Dispatchers.IO) { GmailClient(settings.gmailAddress, app.store.password().orEmpty()).signIn() }
+            } catch (_: MessagingException) {
+                null // The page shows the address instead, and a hunt tells the user when Gmail does not work.
+            }
+            if (name != null && hasPassword.value) update { it.copy(gmailName = name) }
+        }
+    }
 
     private companion object {
         val WHILE_VISIBLE = SharingStarted.WhileSubscribed(5_000)

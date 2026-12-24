@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class JobPilotApp : Application() {
     val store by lazy { SettingsStore(this) }
     val jobs by lazy { Room.databaseBuilder(this, JobDb::class.java, "jobpilot.db").addMigrations(JobDb.ADD_APPLICATIONS, JobDb.ADD_DESCRIPTIONS, JobDb.REOPEN_UNFIT).build().jobs() }
+    val resumes by lazy { ResumeStore(this, store) }
     val collector by lazy { Collector(store, jobs) }
     val scheduler by lazy { Scheduler(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

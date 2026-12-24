@@ -40,7 +40,7 @@ fun HuntScreen(model: MainViewModel, links: Links) {
 
     FormPage("Hunt", action = { MoreMenu(links.guide, links.about) }) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (settings.name.isNotBlank()) Text("Hi ${settings.name}", style = MaterialTheme.typography.titleMedium)
+            if (settings.fullName.isNotBlank()) Text("Hi ${settings.fullName}", style = MaterialTheme.typography.titleMedium)
             Text("1. Hunt reads your job alert emails.")
             Text("2. You choose the jobs.")
             Text("3. JobPilot takes you to each one, and you apply.")

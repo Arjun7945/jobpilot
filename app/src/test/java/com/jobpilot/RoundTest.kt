@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import javax.mail.internet.InternetAddress
 
 class RoundTest {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
@@ -176,6 +177,53 @@ class RoundTest {
         )
         assertEquals(mapOf(Source.CAREERS to 1, Source.CUTSHORT to 2), found.known)
         assertEquals(listOf("Example Talent" to 2), found.others)
+    }
+
+    @Test
+    fun `the user's name comes from their own address`() {
+        fun from(address: String, name: String?) = InternetAddress(address, name)
+        val mine = "asha@example.com"
+        assertEquals("Asha Nair", GmailClient.nameOf(mine, listOf(from("team@example.com", "The team"), from("Asha@Example.com", " Asha Nair "), from(mine, "Older"))))
+        assertEquals("a name that is only the address is none", "Asha", GmailClient.nameOf(mine, listOf(from(mine, mine), from(mine, null), from(mine, "Asha"))))
+        assertNull(GmailClient.nameOf(mine, listOf(from("team@example.com", "The team"))))
+    }
+
+    @Test
+    fun `only real PDF and Word files are resumes`() {
+        fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
+        val (pdf, zip, old) = Triple("%PDF-1.7".toByteArray(), bytes(0x50, 0x4B, 3, 4), bytes(0xD0, 0xCF, 0x11, 0xE0))
+        assertEquals(ResumeRules.PDF, ResumeRules.typeOf(pdf, "cv.PDF"))
+        assertEquals("a PDF without an ending is still one", ResumeRules.PDF, ResumeRules.typeOf(pdf, "cv"))
+        assertEquals(ResumeRules.DOCX, ResumeRules.typeOf(zip, "cv.docx"))
+        assertEquals(ResumeRules.DOC, ResumeRules.typeOf(old, "cv.doc"))
+        assertNull("another zip", ResumeRules.typeOf(zip, "app.apk"))
+        assertNull("a program named like a PDF", ResumeRules.typeOf("MZ90".toByteArray(), "cv.pdf"))
+        assertNull(ResumeRules.typeOf(ByteArray(0), "cv.pdf"))
+    }
+
+    @Test
+    fun `a resume keeps its name, with the right ending and no path`() {
+        assertEquals("My CV (2).pdf", ResumeRules.cleanName("My CV (2).pdf", ResumeRules.PDF))
+        assertEquals("cv.pdf", ResumeRules.cleanName("cv", ResumeRules.PDF))
+        assertEquals("passwd.pdf", ResumeRules.cleanName("../../etc/passwd", ResumeRules.PDF))
+        assertEquals("b.docx", ResumeRules.cleanName("C:\\a\\b.docx", ResumeRules.DOCX))
+        assertEquals("Resume.pdf", ResumeRules.cleanName(" \n.pdf", ResumeRules.PDF))
+        assertEquals(84, ResumeRules.cleanName("x".repeat(300), ResumeRules.PDF).length)
+        assertEquals(listOf("1 KB", "378 KB", "2.5 MB"), listOf(10L, 387306L, 2621440L).map(ResumeRules::size))
+    }
+
+    @Test
+    fun `the profile survives an update and reads as one line`() {
+        val old = readSettings("""{"ownLists":true,"sites":2,"name":"Asha","field":"HEALTH"}""", json)
+        assertTrue(old.resumes.isEmpty())
+        assertEquals("the typed name stays until Gmail gives one", "Asha", old.fullName)
+        assertEquals("Healthcare", old.inShort())
+        val full = old.copy(gmailName = "Asha Mary Nair", requirements = old.requirements.copy(years = 1), resumes = listOf(Resume("id", "cv.pdf", ResumeRules.PDF, 5, 7)))
+        assertEquals("Healthcare, 1 year", full.inShort())
+        assertEquals("Asha Mary Nair", full.fullName)
+        assertEquals(listOf("AN", "A", "A", ""), listOf("Asha Mary Nair", "asha", " asha@example.com ", " ").map(::initials))
+        assertEquals(full, readSettings(json.encodeToString(full), json))
+        assertEquals("", Settings().inShort())
     }
 
     @Test

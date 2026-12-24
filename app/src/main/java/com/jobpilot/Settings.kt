@@ -56,9 +56,12 @@ data class Settings(
     val priorityOn: Boolean = false,
     /** Percentage of each site's alert emails to read while [priorityOn]. A missing site counts as 100. */
     val effort: Map<Source, Int> = emptyMap(),
-    /** What JobPilot calls the user, and their line of work as a [Profession] name. Both stay on the phone. */
+    /** The user's name as Gmail has it. [name] is what they typed in 3.1, which had asked for it. */
+    val gmailName: String = "",
     val name: String = "",
+    /** Their line of work as a [Profession] name. */
     val field: String = "",
+    val resumes: List<Resume> = emptyList(),
     /** True until a new user has finished or skipped the guided first start, which goes on at [guideStep]. */
     val guiding: Boolean = false,
     val guideStep: Int = 0,
@@ -70,6 +73,9 @@ data class Settings(
     /** The site that the Jobs and Pilot pages are limited to, or null for all. */
     val jobsSite: Source? = null,
 ) {
+    /** The user's full name, or "" when it is not known. */
+    val fullName: String get() = gmailName.ifBlank { name }
+
     val enabledSenders: Map<Source, List<String>>
         get() = senders.filterKeys { it !in disabledSources }.filterValues { it.isNotEmpty() }
 

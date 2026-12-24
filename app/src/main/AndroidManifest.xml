@@ -48,6 +48,17 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Shows which job the user is applying to in another app, with buttons to go on to the next." />
         </service>
+        <!-- The user's resumes in Android's file picker. Only the system holds this permission, so no app can ask directly. -->
+        <provider
+            android:name=".ResumeProvider"
+            android:authorities="${applicationId}.resumes"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
         <activity
             android:name=".AnswerActivity"
             android:excludeFromRecents="true"

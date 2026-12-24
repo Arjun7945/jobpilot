@@ -1,10 +1,12 @@
 package com.jobpilot
 
+import com.sun.mail.imap.IMAPFolder
 import java.util.Date
 import java.util.Properties
 import javax.mail.FetchProfile
 import javax.mail.Folder
 import javax.mail.Message
+import javax.mail.MessagingException
 import javax.mail.Multipart
 import javax.mail.Part
 import javax.mail.Session
@@ -27,7 +29,29 @@ class FolderMissing(name: String) : Exception("Gmail has no folder or label name
 /** Reads job-alert emails over IMAP. The folder is opened read-only, so nothing in Gmail changes. */
 class GmailClient(private val address: String, private val password: String) {
 
-    fun checkLogin() = connect { }
+    /** Signs in and returns the user's own name, as it stands on the emails they sent. Null when there is none to see. */
+    fun signIn(): String? = connect { store ->
+        try {
+            ownName(store)
+        } catch (_: MessagingException) {
+            null // The sign-in worked, and that is what counts. The name is only for show.
+        }
+    }
+
+    /** Reads who the latest sent emails are from: that line only, not their text or to whom they went. */
+    private fun ownName(store: Store): String? {
+        val sent = store.defaultFolder.list("*").firstOrNull { folder -> (folder as? IMAPFolder)?.attributes.orEmpty().any { it.equals("\\Sent", ignoreCase = true) } } ?: return null
+        sent.open(Folder.READ_ONLY)
+        try {
+            val count = sent.messageCount
+            if (count == 0) return null
+            val latest = sent.getMessages((count - NAME_FROM + 1).coerceAtLeast(1), count)
+            sent.fetch(latest, FetchProfile().apply { add(FetchProfile.Item.ENVELOPE) })
+            return nameOf(address, latest.reversed().mapNotNull { it.from?.firstOrNull() as? InternetAddress })
+        } finally {
+            if (sent.isOpen) sent.close(false)
+        }
+    }
 
     /**
      * Calls [onConnected] after signing in, [onChosen] with the number of emails to read, and [onEmail] for each unseen alert since [since], newest first within a site. [effort] limits how much
@@ -128,6 +152,13 @@ class GmailClient(private val address: String, private val password: String) {
 
     companion object {
         private const val MAX_ENVELOPES = 2000
+
+        /** How many sent emails to look at for the user's name. */
+        private const val NAME_FROM = 10
+
+        /** The first real name that [senders] give for [address]. Gmail also lets people send from other addresses, which do not count. */
+        fun nameOf(address: String, senders: List<InternetAddress>): String? = senders
+            .filter { it.address.equals(address, ignoreCase = true) }.firstNotNullOfOrNull { it.personal?.trim()?.takeIf { name -> name.isNotEmpty() && '@' !in name } }
 
         /** [rule] is a full address or a domain; a domain also covers its subdomains. */
         fun senderMatches(address: String, rule: String): Boolean {

@@ -1,0 +1,6 @@
+<!-- A plane whose trail forms a tick. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#F97C3D" android:strokeWidth="6" android:strokeLineJoin="miter" android:pathData="M29,56 L43.5,70.5 L62,52" />
+    <path android:fillColor="#EFEBE4" android:pathData="M81,27 L51,40.5 L63.5,44.5 L67.5,57 Z" />
+</vector>

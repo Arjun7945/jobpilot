@@ -1,0 +1,9 @@
+<resources>
+    <color name="brand">#F97C3D</color>
+    <color name="icon_background">#080604</color>
+    <color name="window">#F9F6F2</color>
+    <style name="Theme.JobPilot" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
+    <string name="fill_service_description">Optional. When you tap Read full details, JobPilot opens the jobs in the Indeed and Glassdoor apps and reads their pages, so it can show all your matching skills. It scrolls and unfolds the description, and nothing else: it cannot fill in or send an application. It reads nothing at any other time, and never LinkedIn, Naukri or your browser.</string>
+</resources>

@@ -43,8 +43,8 @@ fun FilterLine(model: MainViewModel, openFilter: () -> Unit, modifier: Modifier 
     val settings by model.settings.collectAsStateWithLifecycle()
     val shown by model.shown.collectAsStateWithLifecycle()
     val filter = settings.filter
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!filter.on) QuietButton("Filter by date or place", openFilter)
             else {
                 QuietButton("Filter: ${filter.describe()}", openFilter, Modifier.weight(1f, fill = false))
@@ -53,10 +53,10 @@ fun FilterLine(model: MainViewModel, openFilter: () -> Unit, modifier: Modifier 
         }
         shown?.let { now ->
             if (filter.on) Note("Shows ${now.items.size} of ${now.all} jobs.")
-            if (now.noPlace > 0) QuietButton(
-                if (filter.unclear) "Hide the ${now.noPlace} jobs without a clear place" else "${now.noPlace} more have no clear place. Show them",
-                { model.changeFilter { it.copy(unclear = !it.unclear) } },
-            )
+            if (now.noPlace > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Note(if (filter.unclear) "${now.noPlace} of them have no clear place." else "${now.noPlace} more have no clear place.", Modifier.weight(1f, fill = false))
+                QuietButton(if (filter.unclear) "Hide them" else "Show them", { model.changeFilter { it.copy(unclear = !it.unclear) } })
+            }
         }
     }
 }

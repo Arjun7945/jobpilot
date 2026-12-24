@@ -77,7 +77,7 @@ fun AlertHelp() {
             Text("3. Switch on the job alert for that search, by email, every day.")
         }
         Note("Two or three searches are enough. The first emails usually come within a day.")
-        Column {
+        ButtonFlow {
             Source.entries.forEach { site -> site.page?.let { page -> QuietButton("Open ${site.label}", { openPage(context, page) }) } }
         }
         Text("Company careers come from a company's own career page, when you join its talent community.", style = MaterialTheme.typography.bodySmall)

@@ -124,7 +124,7 @@ private fun FilesLine(app: JobPilotApp, jobId: String) {
         if (settings.resumes.isEmpty()) QuietButton("Add my resume", {
             context.startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN_PROFILE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
-        else Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        else ButtonFlow {
             listOf(false, true).forEach { letters ->
                 val files = settings.files(letters)
                 if (files.isNotEmpty()) QuietButton(if (letters) "My cover letter" else "My resume", { files.singleOrNull()?.let(::use) ?: run { choosing = letters } })

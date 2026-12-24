@@ -36,10 +36,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,13 +60,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -104,7 +106,7 @@ fun LazyListScope.sectionHead(title: String, help: String) = item(key = "head $t
 
 @Composable
 fun PageTitle(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Modifier) = Column(modifier) {
-    onBack?.let { QuietButton("Back", it, Modifier.padding(bottom = 4.dp)) }
+    onBack?.let { QuietButton("Back", it, Modifier.padding(bottom = 8.dp), icon = Icons.AutoMirrored.Filled.ArrowBack) }
     Text(title, Modifier.semantics { heading() }, style = type.headlineMedium)
 }
 
@@ -127,7 +129,7 @@ fun Note(text: String, modifier: Modifier = Modifier) = Text(text, modifier, sty
 @Composable
 fun Problem(text: String) = Text(text, style = type.bodySmall, color = colors.error)
 
-// Buttons: one orange action on a screen, the rest outlined or plain.
+// Buttons: one orange action on a screen, the rest outlined, and small filled ones for what matters less.
 
 @Composable
 fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
@@ -137,14 +139,26 @@ fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modif
 fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) = OutlinedButton(
     onClick, modifier.heightIn(min = 52.dp), enabled, MaterialTheme.shapes.small,
     border = BorderStroke(1.dp, if (enabled) colors.outline else colors.outlineVariant),
-    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
 ) { Text(label, textAlign = TextAlign.Center) }
 
+/** The smallest button. Its fill sets it apart from the choices, which are outlined only. */
 @Composable
-fun QuietButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) = Box(
-    modifier.heightIn(min = 48.dp).clickable(enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.CenterStart,
-) { Text(label, style = type.labelLarge.copy(textDecoration = TextDecoration.Underline), color = if (enabled) colors.onSurface else colors.onSurfaceVariant) }
+fun QuietButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) = OutlinedButton(
+    onClick, modifier.heightIn(min = 42.dp), enabled, MaterialTheme.shapes.small,
+    border = BorderStroke(1.dp, if (enabled) colors.outline else colors.outlineVariant),
+    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surfaceVariant, contentColor = colors.onSurface),
+    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+) {
+    icon?.let { Icon(it, contentDescription = null, Modifier.padding(end = 6.dp).size(18.dp)) }
+    Text(label, style = type.labelLarge, textAlign = TextAlign.Center)
+}
+
+/** Small buttons next to each other, on as many lines as they need. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ButtonFlow(content: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
 /** A line with a name on the left and a figure on the right. */
 @Composable

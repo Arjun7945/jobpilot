@@ -79,7 +79,7 @@ private fun Choose(model: MainViewModel, links: Links) {
                 }
                 FilterLine(model, { filtering = true })
                 ReadMore(model, remember(choices) { Reading.waiting(choices) })
-                if (matching.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                if (matching.isNotEmpty()) ButtonFlow {
                     QuietButton("Select all ${matching.size}", { model.chosen.value += matching.map { it.job.id } })
                     if (count > 0) QuietButton("Clear", { model.chosen.value = emptySet() })
                 }

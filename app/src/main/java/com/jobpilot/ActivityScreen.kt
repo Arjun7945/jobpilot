@@ -164,8 +164,10 @@ private fun Entry(entry: JobApplication, time: String, model: MainViewModel) {
                     }
                 },
             )
-            if (entry.outcome == Outcome.APPLIED) QuietButton("I did not apply", { model.settle(entry, sent = false) })
-            QuietButton("Open on ${entry.source.label}", { openJob(context, entry.source, entry.url) })
+            ButtonFlow {
+                if (entry.outcome == Outcome.APPLIED) QuietButton("I did not apply", { model.settle(entry, sent = false) })
+                QuietButton("Open on ${entry.source.label}", { openJob(context, entry.source, entry.url) })
+            }
         }
     }
 }

@@ -89,7 +89,7 @@ private fun Files(model: MainViewModel, files: List<Resume>, letters: Boolean) {
             Column {
                 Text(resume.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Note(ResumeRules.size(resume.size))
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                ButtonFlow {
                     QuietButton("Open", {
                         openSystem(
                             context, Intent(Intent.ACTION_VIEW).setDataAndType(model.resumeUri(resume.id), resume.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),

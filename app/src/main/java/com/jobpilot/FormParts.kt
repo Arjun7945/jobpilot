@@ -239,12 +239,13 @@ fun ChipEditor(
     values: List<String>,
     addLabel: String,
     onTap: ((String) -> Unit)? = null,
+    split: Boolean = true,
     onChange: (List<String>) -> Unit,
 ) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_GAP), verticalArrangement = Arrangement.spacedBy(CHIP_GAP)) {
         values.forEach { value -> Chip(value, onTap?.let { { it(value) } }) { onChange(values - value) } }
     }
-    AddWord(values, addLabel) { onChange(values + it) }
+    AddWord(values, addLabel, split) { onChange(values + it) }
 }
 
 private val CHIP_GAP = 8.dp
@@ -256,7 +257,8 @@ private val CHIP_CROSS = 44.dp
 private fun Chip(value: String, onTap: (() -> Unit)?, onRemove: () -> Unit) = Row(
     Modifier.background(colors.surface).border(1.dp, colors.outlineVariant), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(value, (if (onTap != null) Modifier.clickable(role = Role.Button, onClick = onTap) else Modifier).padding(start = CHIP_START, top = 10.dp, bottom = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // A long word is cut short, so that the cross always has room.
+    Text(value, Modifier.weight(1f, fill = false).then(if (onTap != null) Modifier.clickable(role = Role.Button, onClick = onTap) else Modifier).padding(start = CHIP_START, top = 10.dp, bottom = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     Box(Modifier.size(CHIP_CROSS).clickable(role = Role.Button, onClick = onRemove), contentAlignment = Alignment.Center) {
         Icon(Icons.Filled.Close, "Remove $value", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
     }
@@ -300,13 +302,17 @@ fun ChipLine(values: List<String>, onTap: (String) -> Unit, onRemove: (String) -
         values.forEach { value -> Chip(value, { onTap(value) }) { onRemove(value) } }
     }
 
-/** A box that adds one word to [values]. */
+/** What a user typed, as single words: commas and lines separate them. Leaves out what [taken] has already. */
+fun splitWords(text: String, taken: List<String>): List<String> = text.split(',', ';', '\n').map { it.trim() }
+    .filter { word -> word.isNotEmpty() && taken.none { it.equals(word, true) } }.distinctBy { it.lowercase() }
+
+/** A box that adds to [values]. With [split], "Java, Spring" gives two. */
 @Composable
-fun AddWord(values: List<String>, addLabel: String, onAdd: (String) -> Unit) {
+fun AddWord(values: List<String>, addLabel: String, split: Boolean = true, onAdd: (List<String>) -> Unit) {
     var draft by rememberSaveable { mutableStateOf("") }
     fun add() {
-        val word = draft.trim()
-        if (word.isNotEmpty() && values.none { it.equals(word, true) }) onAdd(word)
+        val words = if (split) splitWords(draft, values) else listOf(draft.trim()).filter { word -> word.isNotEmpty() && values.none { it.equals(word, true) } }
+        if (words.isNotEmpty()) onAdd(words)
         draft = ""
     }
     Field(

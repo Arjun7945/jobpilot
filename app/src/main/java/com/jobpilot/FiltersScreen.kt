@@ -31,10 +31,10 @@ fun FiltersScreen(model: MainViewModel, onBack: () -> Unit) {
     LongPage("My skills and preferences", onBack) {
         sectionHead("Main skills", "These decide. A job that names at least one of them matches, whatever its title. Tap a skill to move it to supporting.")
         items(mainLines, key = { "main ${it.first()}" }, contentType = { "chips" }) { ChipLine(it, model::switchSkill, ::remove) }
-        item(key = "add main") { AddWord(main, "Add a main skill") { model.addSkills(listOf(it), support = false) } }
+        item(key = "add main") { AddWord(main, "Add a main skill") { model.addSkills(it, support = false) } }
         sectionHead("Supporting skills", "Shown when a job names them, but not enough for a match alone. Good for general skills such as Git. Tap a skill to move it to main.")
         items(supportLines, key = { "support ${it.first()}" }, contentType = { "chips" }) { ChipLine(it, model::switchSkill, ::remove) }
-        item(key = "add support") { AddWord(support, "Add a supporting skill") { model.addSkills(listOf(it), support = true) } }
+        item(key = "add support") { AddWord(support, "Add a supporting skill") { model.addSkills(it, support = true) } }
         item(key = "paste") { Part { PasteList(model) } }
         item(key = "preferences") { Part { Preferences(req, change) } }
     }
@@ -50,7 +50,8 @@ private fun Preferences(req: Requirements, change: ((Requirements) -> Requiremen
         Text("Words in the title")
         ChipEditor(req.excludedWords, "Add a word, such as Sales") { new -> change { it.copy(excludedWords = new) } }
         Text("Companies")
-        ChipEditor(req.hiddenCompanies, "Add a company") { new -> change { it.copy(hiddenCompanies = new) } }
+        // "Acme, Inc." is one company, and "Inc." alone would hide far too many.
+        ChipEditor(req.hiddenCompanies, "Add a company", split = false) { new -> change { it.copy(hiddenCompanies = new) } }
     }
     Text("Experience and salary hide nothing. JobPilot adds a note to a job outside these, and you decide. Date and place are in the Filter on the Jobs tab.", style = MaterialTheme.typography.titleSmall)
     Section("Experience") {

@@ -204,6 +204,13 @@ class RoundTest {
     }
 
     @Test
+    fun `a list typed into the box for one skill gives each of them`() {
+        assertEquals(listOf("Spring Boot", "React"), splitWords("Java,Spring Boot, React;\n react , ", taken = listOf("java")))
+        assertEquals(listOf("CI/CD"), splitWords(" CI/CD ", emptyList()))
+        assertTrue(splitWords(" , ;", emptyList()).isEmpty())
+    }
+
+    @Test
     fun `only real PDF and Word files are resumes`() {
         fun bytes(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
         val (pdf, zip, old) = Triple("%PDF-1.7".toByteArray(), bytes(0x50, 0x4B, 3, 4), bytes(0xD0, 0xCF, 0x11, 0xE0))

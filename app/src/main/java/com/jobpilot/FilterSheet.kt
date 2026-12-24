@@ -125,7 +125,7 @@ fun FilterSheet(model: MainViewModel, onClose: () -> Unit) {
             Rule()
             ButtonRowPadded {
                 SecondaryButton("Clear filter", { model.changeFilter { JobFilter() } }, Modifier.weight(1f), enabled = filter.on)
-                PrimaryButton(shown?.let { if (it.items.size == 1) "Show 1 job" else "Show ${it.items.size} jobs" } ?: "Done", onClose, Modifier.weight(1f))
+                PrimaryButton(shown?.takeIf { it.all > 0 }?.let { if (it.items.size == 1) "Show 1 job" else "Show ${it.items.size} jobs" } ?: "Done", onClose, Modifier.weight(1f))
             }
         }
     }

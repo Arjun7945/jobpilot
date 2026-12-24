@@ -158,6 +158,7 @@ private fun Skills(model: MainViewModel, settings: Settings) {
             model.addSkills(names - main.toSet(), support = false)
             if (gone.isNotEmpty()) model.updateRequirements { r -> r.copy(skills = r.skills.filterNot { it.name in gone }) }
         }
+        if (support.isNotEmpty()) Note("And ${support.size} supporting ${if (support.size == 1) "skill" else "skills"}: ${support.joinToString()}")
         Suggestions(Profession.of(settings.field)?.skills.orEmpty(), main + support) { model.addSkills(listOf(it), support = false) }
     }
     PasteList(model)

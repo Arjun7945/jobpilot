@@ -333,4 +333,15 @@ class RoundTest {
         assertTrue(pick(all, mapOf(Source.INDEED to 20), first).isEmpty())
         assertEquals(all.drop(5), pick(all, mapOf(Source.INDEED to 100), first))
     }
+
+    @Test
+    fun `a saved Gmail folder is shown as the right choice`() {
+        assertEquals(MailFolder.INBOX, MailFolder.of(Settings().gmailFolder))
+        assertEquals(MailFolder.INBOX, MailFolder.of("inbox"))
+        assertEquals("typed by hand in 3.3", MailFolder.ALL, MailFolder.of(" [Gmail]/All Mail"))
+        assertEquals(MailFolder.OTHER, MailFolder.of("Jobs/Naukri"))
+        assertEquals("a label may be called like the choice", MailFolder.OTHER, MailFolder.of("All Mail"))
+        assertTrue("Show in IMAP" in FolderMissing("[Gmail]/All Mail").message.orEmpty())
+        assertTrue("Jobs" in FolderMissing("Jobs").message.orEmpty())
+    }
 }

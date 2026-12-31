@@ -84,6 +84,7 @@ fun SitesScreen(model: MainViewModel, onBack: () -> Unit) {
                 model.update { it.copy(lookBackDays = n) }
             }
         }
+        if (connected) FolderSection(settings.gmailFolder) { name -> model.update { it.copy(gmailFolder = name) } }
         QuietButton(if (more) "Show less" else "More", { more = !more })
         if (more) {
             Section("Effort for each site") {
@@ -95,14 +96,31 @@ fun SitesScreen(model: MainViewModel, onBack: () -> Unit) {
                     PercentRow(source.label, settings.effort[source] ?: 100) { n -> model.update { it.copy(effort = it.effort + (source to n)) } }
                 }
             }
-            if (connected) Section("Gmail folder", "Where your job alerts land. INBOX suits most people.") {
-                var folder by rememberSaveable { mutableStateOf(settings.gmailFolder) }
-                Field(folder, { folder = it }, "Folder or label to read")
-                if (folder.trim() != settings.gmailFolder) {
-                    SecondaryButton("Save folder", { model.update { it.copy(gmailFolder = folder.trim().ifEmpty { "INBOX" }) } })
-                }
-            }
             SendersSection(model, settings)
+        }
+    }
+}
+
+@Composable
+private fun FolderSection(saved: String, onSave: (String) -> Unit) = Section("Where to look in Gmail") {
+    var other by rememberSaveable { mutableStateOf(false) }
+    val chosen = if (other) MailFolder.OTHER else MailFolder.of(saved)
+    Choices(MailFolder.entries.map { it to it.label }, chosen) {
+        other = it == MailFolder.OTHER
+        it.folder?.let(onSave)
+    }
+    when (chosen) {
+        MailFolder.INBOX -> Note("Includes the Promotions, Social and Updates tabs.")
+        MailFolder.ALL -> Note("Your inbox, archived emails and all labels. Spam and Trash are left out.")
+        MailFolder.OTHER -> {
+            val current = MailFolder.of(saved)
+            var label by rememberSaveable(saved) { mutableStateOf(if (current == MailFolder.OTHER) saved else "") }
+            Field(label, { label = it }, "Name of your label", correct = false)
+            Note(if (current == MailFolder.OTHER) "JobPilot reads only this label. For a label inside another, type Jobs/Naukri." else "Until you save a label, JobPilot reads ${current.label}. For a label inside another, type Jobs/Naukri.")
+            if (label.isNotBlank() && label.trim() != saved) SecondaryButton("Save label", {
+                onSave(label.trim())
+                other = false
+            })
         }
     }
 }

@@ -24,7 +24,19 @@ import javax.mail.search.SubjectTerm
 
 class AlertEmail(val messageId: String, val source: Source, val receivedAt: Long, val body: String)
 
-class FolderMissing(name: String) : Exception("Gmail has no folder or label named \"$name\"")
+class FolderMissing(name: String) : Exception(
+    if (MailFolder.of(name) == MailFolder.ALL) "Gmail does not show All Mail to other apps. On a computer, open Gmail Settings > Labels and tick Show in IMAP for All Mail."
+    else "Gmail has no folder or label named \"$name\"",
+)
+
+/** Where to look for alerts. [folder] is the name kept in the settings; null means a label the user types. */
+enum class MailFolder(val label: String, val folder: String?) {
+    INBOX("Inbox", "INBOX"), ALL("All Mail", "[Gmail]/All Mail"), OTHER("Other label", null);
+
+    companion object {
+        fun of(name: String): MailFolder = entries.firstOrNull { it.folder.equals(name.trim(), ignoreCase = true) } ?: OTHER
+    }
+}
 
 /** Reads job-alert emails over IMAP. The folder is opened read-only, so nothing in Gmail changes. */
 class GmailClient(private val address: String, private val password: String) {
@@ -40,7 +52,7 @@ class GmailClient(private val address: String, private val password: String) {
 
     /** Reads who the latest sent emails are from: that line only, not their text or to whom they went. */
     private fun ownName(store: Store): String? {
-        val sent = store.defaultFolder.list("*").firstOrNull { folder -> (folder as? IMAPFolder)?.attributes.orEmpty().any { it.equals("\\Sent", ignoreCase = true) } } ?: return null
+        val sent = marked(store, "\\Sent") ?: return null
         sent.open(Folder.READ_ONLY)
         try {
             val count = sent.messageCount
@@ -68,9 +80,7 @@ class GmailClient(private val address: String, private val password: String) {
         onEmail: (AlertEmail) -> Unit,
     ): Map<Source, Coverage> = connect { store ->
         onConnected()
-        val folder = store.getFolder(folderName)
-        if (!folder.exists()) throw FolderMissing(folderName)
-        folder.open(Folder.READ_ONLY)
+        val folder = openFolder(store, folderName)
         try {
             val from = senders.values.flatten().map<String, SearchTerm> { FromStringTerm(it) }.toTypedArray()
             val found = folder.search(AndTerm(ReceivedDateTerm(ComparisonTerm.GE, since), OrTerm(from)))
@@ -100,9 +110,7 @@ class GmailClient(private val address: String, private val password: String) {
 
     /** The envelopes of the emails since [since] that come from one of [senders] or whose subject speaks of jobs, newest first. */
     fun envelopes(folderName: String, since: Date, senders: List<String>): List<Envelope> = connect { store ->
-        val folder = store.getFolder(folderName)
-        if (!folder.exists()) throw FolderMissing(folderName)
-        folder.open(Folder.READ_ONLY)
+        val folder = openFolder(store, folderName)
         try {
             val either = senders.map<String, SearchTerm> { FromStringTerm(it) } + AlertFinder.SUBJECTS.map { SubjectTerm(it) }
             val found = folder.search(AndTerm(ReceivedDateTerm(ComparisonTerm.GE, since), OrTerm(either.toTypedArray()))).takeLast(MAX_ENVELOPES).toTypedArray()
@@ -114,6 +122,17 @@ class GmailClient(private val address: String, private val password: String) {
         } finally {
             if (folder.isOpen) folder.close(false)
         }
+    }
+
+    /** Gmail's own folders have other names in other languages, but always the same mark. */
+    private fun marked(store: Store, mark: String): Folder? =
+        store.defaultFolder.list("*").firstOrNull { folder -> (folder as? IMAPFolder)?.attributes.orEmpty().any { it.equals(mark, ignoreCase = true) } }
+
+    private fun openFolder(store: Store, name: String): Folder {
+        val folder = (if (MailFolder.of(name) == MailFolder.ALL) marked(store, "\\All") else null) ?: store.getFolder(name)
+        if (!folder.exists()) throw FolderMissing(name)
+        folder.open(Folder.READ_ONLY)
+        return folder
     }
 
     private data class Alert(val id: String, val source: Source, val message: Message)

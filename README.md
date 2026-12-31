@@ -20,7 +20,7 @@ To update, install the newer APK over the old one. Your data stays.
 
 ## What it does
 
-- **Hunt**: reads the alert emails of the portals you tick, and shows each job as it comes in.
+- **Hunt**: reads the alert emails of the portals you tick, in your Inbox, All Mail or a label of your own, and shows each job as it comes in.
 - **Find my job alerts**: looks at senders and subjects to tell you which portals already write to you.
 - **Jobs**: every job, marked by colour and in words. Orange asks for your skills, grey doesn't say, red is not for you.
 - **Pilot**: tick the jobs you want. JobPilot opens the first one in its own app or website. A small floating pilot, which you can drag anywhere, shows "Job 2 of 5" with **Done, next** and **Skip**.

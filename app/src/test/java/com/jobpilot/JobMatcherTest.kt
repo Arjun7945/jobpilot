@@ -203,6 +203,8 @@ class JobMatcherTest {
         assertFalse(plain(job(salary = "₹25,000 - ₹30,000 a month"), paid))
         assertTrue(plain(job(salary = "₹18,00,000 - ₹20,00,000 a year"), paid))
         assertEquals("Posted 8 days ago", check(job(daysOld = 8)).posted)
+        assertEquals("Posted today", check(job()).posted)
+        assertEquals("Naukri does not say when a job was posted", "Alert came today", check(job().copy(source = Source.NAUKRI)).posted)
         assertEquals(Match.YES, match(job(daysOld = 80)))
     }
 

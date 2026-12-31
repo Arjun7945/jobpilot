@@ -3,6 +3,7 @@ package com.jobpilot
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlinx.serialization.Serializable
 
 /** What the user wants to see on the Jobs, Choose and Pilot pages. Null or empty means anything goes. */
@@ -25,9 +26,7 @@ data class JobFilter(
         "remote too".takeIf { places.isNotEmpty() && remote },
     ).joinToString(", ")
 
-    /** Counted in calendar days, because sites write "1 day ago": one day means today and yesterday. */
-    private fun recent(job: JobEntity, today: LocalDate, zone: ZoneId): Boolean =
-        days == null || !Instant.ofEpochMilli(job.postedAt).atZone(zone).toLocalDate().isBefore(today.minusDays(days.toLong()))
+    private fun recent(job: JobEntity, today: LocalDate, zone: ZoneId): Boolean = days == null || job.postedAt >= startOf(days, today, zone)
 
     private fun place(job: JobEntity): Boolean? = when {
         places.isEmpty() -> true
@@ -44,7 +43,15 @@ data class JobFilter(
     }
 
     companion object {
-        val PERIODS = listOf(1 to "1 day", 3 to "3 days", 7 to "1 week", 14 to "2 weeks", 30 to "1 month")
+        /** Zero is today only. */
+        val PERIODS = listOf(0 to "Today", 1 to "1 day", 2 to "2 days", 3 to "3 days", 7 to "1 week", 14 to "2 weeks", 30 to "1 month")
+
+        /** The first moment that counts. Whole days, because sites write "1 day ago": one day means today and yesterday. */
+        fun startOf(days: Int, today: LocalDate, zone: ZoneId): Long = today.minusDays(days.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        fun daysAgo(at: Long, now: Long, zone: ZoneId): Long = ChronoUnit.DAYS.between(dayOf(at, zone), dayOf(now, zone)).coerceAtLeast(0)
+
+        private fun dayOf(at: Long, zone: ZoneId) = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
     }
 }
 

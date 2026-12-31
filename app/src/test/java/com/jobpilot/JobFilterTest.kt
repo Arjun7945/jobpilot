@@ -39,6 +39,27 @@ class JobFilterTest {
     }
 
     @Test
+    fun `today starts at midnight`() {
+        val now = JobFilter(days = 0)
+        assertTrue(now.passes(job(daysAgo = 0, hour = 0)))
+        assertFalse("late yesterday, though less than 24 hours ago", now.passes(job(daysAgo = 1, hour = 23)))
+        assertEquals("Today", now.describe())
+        assertTrue(now.on)
+        fun at(days: Long, hour: Int) = today.minusDays(days).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(at(0, 0), JobFilter.startOf(0, today, zone))
+        assertEquals(at(2, 0), JobFilter.startOf(2, today, zone))
+        assertEquals(listOf(0L, 1L, 0L), listOf(at(0, 1), at(1, 23), at(0, 9)).map { JobFilter.daysAgo(it, at(0, 8), zone) })
+    }
+
+    @Test
+    fun `the days chosen in Settings count for the hunt and the lists`() {
+        val s = Settings(filter = JobFilter(places = setOf("Kerala"))).withDays(0)
+        assertEquals(listOf(0, JobFilter(0, setOf("Kerala"))), listOf(s.lookBackDays, s.filter))
+        assertEquals("kept", s, json.decodeFromString<Settings>(json.encodeToString(s)))
+        assertEquals("an update changes nothing by itself", listOf(3, null), Settings().run { listOf(lookBackDays, filter.days) })
+    }
+
+    @Test
     fun `a state finds its cities and older spellings`() {
         val kerala = JobFilter(places = setOf("Kerala"), remote = false)
         listOf("Kochi, Kerala", "Kochi", "Cochin", "Palakkad", "Palakkad District, Kerala", "Trivandrum", "Technopark, Thiruvananthapuram", "KERALA", "Hybrid work in Kochi")

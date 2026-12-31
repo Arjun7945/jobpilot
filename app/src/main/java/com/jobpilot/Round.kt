@@ -1,5 +1,7 @@
 package com.jobpilot
 
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.serialization.Serializable
 
 /** A job as a round needs it, so it stays the same even if the job list changes meanwhile. */
@@ -45,13 +47,13 @@ data class Round(val startedAt: Long, val jobs: List<PickedJob>, val answers: Ma
 object Picks {
     /**
      * The jobs the user can choose from: open ones that match, or whose email shows no skills. A job that was already applied
-     * to on another site is left out. Jobs naming most of the user's skills come first, then the newest.
+     * to on another site is left out. The newest day comes first, and within a day the jobs naming most of the user's skills.
      */
-    fun open(items: List<JobItem>): List<JobItem> {
+    fun open(items: List<JobItem>, zone: ZoneId = ZoneId.systemDefault()): List<JobItem> {
         val done = byTitle(items.map { it.job }.filter { it.status == JobStatus.APPLIED || it.status == JobStatus.CHECK })
         return items.filter { it.job.status == JobStatus.NEW && (it.verdict.match == Match.YES || it.verdict.match == Match.NOT_SHOWN) }
             .filter { item -> done[TextMatch.words(item.job.title)].orEmpty().none { sameOpening(it, item.job) } }
-            .sortedWith(compareByDescending<JobItem> { it.verdict.skills.size }.thenByDescending { it.job.postedAt })
+            .sortedWith(compareByDescending<JobItem> { Instant.ofEpochMilli(it.job.postedAt).atZone(zone).toLocalDate() }.thenByDescending { it.verdict.skills.size }.thenByDescending { it.job.postedAt })
     }
 
     /**

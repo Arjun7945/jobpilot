@@ -100,6 +100,8 @@ class RoundTest {
             item("no", match = Match.NO), item("out", match = Match.LEFT_OUT),
         )
         assertEquals(listOf("three", "one", "site", "l", "shy"), Picks.open(items).map { it.job.id })
+        val fresh = item("fresh", postedAt = 2 * 86_400_000L)
+        assertEquals("a newer day comes before more skills", "fresh", Picks.open(items + fresh).first().job.id)
     }
 
     @Test

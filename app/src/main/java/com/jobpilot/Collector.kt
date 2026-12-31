@@ -1,5 +1,7 @@
 package com.jobpilot
 
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import java.util.concurrent.TimeUnit
 import javax.mail.AuthenticationFailedException
@@ -89,7 +91,7 @@ class Collector(private val store: SettingsStore, private val jobs: JobDao) {
         val coverage = try {
             GmailClient(settings.gmailAddress, password).readAlerts(
                 folderName = settings.gmailFolder,
-                since = Date(now - TimeUnit.DAYS.toMillis(settings.lookBackDays.toLong())),
+                since = Date(JobFilter.startOf(settings.lookBackDays, LocalDate.now(), ZoneId.systemDefault())),
                 senders = senders,
                 isSeen = seen::contains,
                 effort = settings.effort.takeIf { settings.priorityOn },

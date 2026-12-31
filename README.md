@@ -28,7 +28,8 @@ To update, install the newer APK over the old one. Your data stays.
 - **Several emails**: add more than one Gmail, each with its own app password. You hunt in one at a time and switch with a tap. Each has its own job list; skills, portals and other settings are the same for all.
 - **Profile**: your name and address from Gmail, your files and your skills on one page.
 - **Activity**: where you applied, what you skipped, and the week at a glance.
-- **Filter**: by date, and by states and cities of India.
+- **Today's jobs**: under Settings > Gmail and job sites, choose how new jobs should be, from **Today** to 2 weeks. Indeed and Glassdoor say how old a job is; for other portals the day of the alert email counts.
+- **Filter**: by date, today included, and by states and cities of India.
 
 | Portal | How JobPilot reads it |
 |---|---|

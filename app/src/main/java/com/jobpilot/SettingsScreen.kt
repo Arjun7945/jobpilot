@@ -77,10 +77,15 @@ fun SitesScreen(model: MainViewModel, onBack: () -> Unit) {
         GmailSection(model, settings)
         PortalPicker(model)
         AlertHelp()
-        Section("Look back through emails from") {
-            Choices(listOf(1 to "1 day", 2 to "2 days", 3 to "3 days", 7 to "1 week", 14 to "2 weeks"), settings.lookBackDays) { n ->
-                model.update { it.copy(lookBackDays = n) }
-            }
+        Section("How new should jobs be?", "Pick how far back a hunt reads your emails. Your lists then show only jobs of those days, and you can still change that with their filter.") {
+            Choices(JobFilter.PERIODS.filter { it.first <= 14 }, settings.lookBackDays) { n -> model.update { it.withDays(n) } }
+            Note(
+                (when (settings.lookBackDays) {
+                    0 -> "Today starts at midnight. "
+                    1 -> "1 day means today and yesterday. "
+                    else -> ""
+                }) + "Indeed and Glassdoor say how old a job is. For other portals, the day of the alert email counts.",
+            )
         }
         if (connected) FolderSection(settings.gmailFolder) { name -> model.update { it.copy(gmailFolder = name) } }
         QuietButton(if (more) "Show less" else "More", { more = !more })

@@ -84,6 +84,7 @@ fun FilterSheet(model: MainViewModel, onClose: () -> Unit) {
                         Text("Filter", style = MaterialTheme.typography.titleLarge)
                         Text("Posted within", style = MaterialTheme.typography.titleSmall)
                         Choices(listOf<Pair<Int?, String>>(null to "Any time") + JobFilter.PERIODS, filter.days) { days -> model.changeFilter { it.copy(days = days) } }
+                        if (filter.days == 0) Note("Today starts at midnight. Where an email does not say how old a job is, the day it came counts.")
                         if (filter.days == 1) Note("1 day means today and yesterday.")
                         Text("Places", style = MaterialTheme.typography.titleSmall)
                         if (filter.places.isEmpty()) Note("Anywhere. Pick a state for all of its cities, or single cities.")

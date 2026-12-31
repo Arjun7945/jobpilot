@@ -1,6 +1,6 @@
 package com.jobpilot
 
-import java.util.concurrent.TimeUnit
+import java.time.ZoneId
 
 /** One line about a job. [ok] is null when the email did not say. */
 data class Reason(val ok: Boolean?, val text: String)
@@ -79,11 +79,11 @@ object JobMatcher {
     }
 
     private fun age(job: ParsedJob, now: Long): Reason {
-        val days = TimeUnit.MILLISECONDS.toDays((now - job.postedAt).coerceAtLeast(0))
-        val text = when (days) {
-            0L -> "Posted today"
-            1L -> "Posted 1 day ago"
-            else -> "Posted $days days ago"
+        val what = if (job.source.tellsAge) "Posted" else "Alert came"
+        val text = when (val days = JobFilter.daysAgo(job.postedAt, now, ZoneId.systemDefault())) {
+            0L -> "$what today"
+            1L -> "$what 1 day ago"
+            else -> "$what $days days ago"
         }
         return Reason(null, text)
     }

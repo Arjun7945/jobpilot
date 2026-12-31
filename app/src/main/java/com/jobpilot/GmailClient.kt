@@ -3,6 +3,7 @@ package com.jobpilot
 import com.sun.mail.imap.IMAPFolder
 import java.util.Date
 import java.util.Properties
+import java.util.concurrent.TimeUnit
 import javax.mail.FetchProfile
 import javax.mail.Folder
 import javax.mail.Message
@@ -83,9 +84,10 @@ class GmailClient(private val address: String, private val password: String) {
         val folder = openFolder(store, folderName)
         try {
             val from = senders.values.flatten().map<String, SearchTerm> { FromStringTerm(it) }.toTypedArray()
-            val found = folder.search(AndTerm(ReceivedDateTerm(ComparisonTerm.GE, since), OrTerm(from)))
+            // Gmail searches by whole days, and its day may start at another hour than the phone's. So ask for one more and check the time here.
+            val found = folder.search(AndTerm(ReceivedDateTerm(ComparisonTerm.GE, Date(since.time - TimeUnit.DAYS.toMillis(1))), OrTerm(from)))
             folder.fetch(found, FetchProfile().apply { add(FetchProfile.Item.ENVELOPE) })
-            val alerts = found.reversed().mapNotNull { message ->
+            val alerts = found.reversed().filter { !(it.receivedDate ?: it.sentDate ?: since).before(since) }.mapNotNull { message ->
                 sourceOf(message, senders)?.let { Alert(idOf(message), it, message) }
             }
             val chosen = Effort.pick(alerts, { it.source }, { isSeen(it.id) }, effort)

@@ -46,6 +46,7 @@ data class Settings(
     /** Ids are never used twice, so what was kept for a removed account cannot turn up under a new one. */
     val nextAccountId: Int = FIRST_ACCOUNT,
     val gmailFolder: String = "INBOX",
+    /** How many days before today a hunt reads. Zero is today only. */
     val lookBackDays: Int = 3,
     val disabledSources: Set<Source> = emptySet(),
     val senders: Map<Source, List<String>> = Source.entries.associateWith { it.defaultSenders },
@@ -70,6 +71,9 @@ data class Settings(
     /** The site that the Jobs and Pilot pages are limited to, or null for all. */
     val jobsSite: Source? = null,
 ) {
+    /** Hunts for jobs of the last [days] days and shows only those, since a new email also lists older jobs. */
+    fun withDays(days: Int): Settings = copy(lookBackDays = days, filter = filter.copy(days = days))
+
     val account: MailAccount? get() = accounts.firstOrNull { it.id == activeId }
 
     val gmailAddress: String get() = account?.address.orEmpty()

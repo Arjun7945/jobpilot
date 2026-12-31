@@ -26,7 +26,10 @@ enum class Source(
      * Career sites of single companies, such as Capgemini or Wipro, that run on SAP's recruiting system. All of them send their
      * alerts from the same domain in the same layout. The links go to each company's own site, so there is no fixed list.
      */
-    CAREERS("Company careers", emptyList(), listOf("jobs2web.com")),
+    CAREERS("Company careers", emptyList(), listOf("jobs2web.com"));
+
+    /** Whether the emails say how old a job is. For the others, the day of the email is all that is known. */
+    val tellsAge: Boolean get() = this == INDEED || this == GLASSDOOR
 }
 
 /** How the job can be applied to, as far as the email says. */

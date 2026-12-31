@@ -60,6 +60,15 @@ class JobFilterTest {
     }
 
     @Test
+    fun `a hunt without jobs says why`() {
+        val none = LastCheck(0, sites = setOf(Source.INDEED))
+        assertEquals("a first hunt has no hunt before it", "This email has no alerts from Indeed in the days you chose.", none.nothingNew)
+        assertEquals("This email has no alerts in the days you chose.", LastCheck(0).nothingNew)
+        assertEquals("No new alert emails since the hunt before.", none.copy(coverage = mapOf(Source.INDEED to Coverage(4, 4))).nothingNew)
+        assertEquals("No new jobs in 2 new emails.", none.copy(emailsRead = 2, coverage = mapOf(Source.INDEED to Coverage(2, 2))).nothingNew)
+    }
+
+    @Test
     fun `a state finds its cities and older spellings`() {
         val kerala = JobFilter(places = setOf("Kerala"), remote = false)
         listOf("Kochi, Kerala", "Kochi", "Cochin", "Palakkad", "Palakkad District, Kerala", "Trivandrum", "Technopark, Thiruvananthapuram", "KERALA", "Hybrid work in Kochi")

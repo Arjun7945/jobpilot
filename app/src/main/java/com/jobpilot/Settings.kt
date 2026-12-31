@@ -171,7 +171,14 @@ data class LastCheck(
     /** The sites hunted, if not all. */
     val sites: Set<Source> = emptySet(),
     val found: Map<Source, Found> = emptyMap(),
-)
+) {
+    /** What to say when the hunt brought no job. [coverage] also counts emails that were read before, so it tells whether there are any. */
+    val nothingNew: String get() = when {
+        emailsRead > 0 -> "No new jobs in $emailsRead new emails."
+        coverage.values.any { it.total > 0 } -> "No new alert emails since the hunt before."
+        else -> "This email has no alerts" + (if (sites.isEmpty()) "" else " from ${HuntProgress.names(sites)}") + " in the days you chose."
+    }
+}
 
 /** New jobs from one site: how many match the user's skills ([ready]) and for how many the email does not show skills ([unclear]). */
 @Serializable

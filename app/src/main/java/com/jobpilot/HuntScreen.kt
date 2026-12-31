@@ -90,7 +90,7 @@ private fun Result(check: LastCheck, model: MainViewModel, links: Links) = Secti
         Problem("It did not work. ${check.error}")
         return@Section
     }
-    if (check.jobsAdded == 0) Text(if (check.emailsRead == 0) "No new alert emails since the hunt before." else "No new jobs in ${check.emailsRead} new emails.")
+    if (check.jobsAdded == 0) Text(check.nothingNew)
     else {
         Text("${check.jobsAdded}", style = Figures.large)
         Text((if (check.jobsAdded == 1) "new job. " else "new jobs. ") + if (check.matches == 1) "1 matches your skills." else "${check.matches} match your skills.")
@@ -105,7 +105,8 @@ private fun Result(check: LastCheck, model: MainViewModel, links: Links) = Secti
     val settings by model.settings.collectAsStateWithLifecycle()
     val offered by model.offered.collectAsStateWithLifecycle()
     val waiting = remember(offered) { Picks.firstOfEach(offered.orEmpty()).count { it.verdict.match == Match.YES } }
-    if (settings.filter.on) Note("Your filter hides other jobs: ${settings.filter.describe()}.")
+    val shown by model.shown.collectAsStateWithLifecycle()
+    if (settings.filter.on && shown?.all != 0) Note("Your filter hides other jobs: ${settings.filter.describe()}.")
     SecondaryButton(if (waiting > 0) "Choose from $waiting matching jobs" else "Choose jobs", links.pilot, Modifier.fillMaxWidth())
     QuietButton("See all jobs", { links.jobs(JobList.ALL) })
 }

@@ -80,7 +80,7 @@ private fun Choose(model: MainViewModel, links: Links) {
                     QuietButton("Select all ${matching.size}", { model.chosen.value += matching.map { it.job.id } })
                     if (count > 0) QuietButton("Clear", { model.chosen.value = emptySet() })
                 }
-                if (matching.isEmpty()) Nothing(offered, settings, site, links)
+                if (matching.isEmpty()) Nothing(offered, noJobs = shown?.all == 0, settings, site, links)
                 Rule()
             }
             fun list(jobs: List<JobItem>) = items(jobs, key = { it.job.id }) { item -> Tick(model, item, item.job.id in chosen) { model.choose(item.job.id, it) } }
@@ -125,7 +125,7 @@ private fun Group(title: String, help: String, match: Match, open: Boolean, onCl
 
 /** Says why there is nothing to choose from, and what helps. */
 @Composable
-private fun Nothing(offered: List<JobItem>?, settings: Settings, site: Source?, links: Links) = Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun Nothing(offered: List<JobItem>?, noJobs: Boolean, settings: Settings, site: Source?, links: Links) = Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     when {
         offered == null -> Note("Loading your jobs")
         settings.requirements.skills.none { !it.support } -> {
@@ -133,6 +133,10 @@ private fun Nothing(offered: List<JobItem>?, settings: Settings, site: Source?, 
             PrimaryButton("Add my skills", links.skills, Modifier.fillMaxWidth())
         }
         offered.any { it.verdict.match == Match.YES } && site != null -> Text("No matching ${site.label} jobs. Tap All sites to see the others.")
+        noJobs -> {
+            Text("No jobs yet. A hunt brings them from your alert emails.")
+            PrimaryButton("Hunt for jobs", links.hunt, Modifier.fillMaxWidth())
+        }
         settings.filter.on -> Text("No matching job passes your filter. Pick more days or places, or clear it.")
         else -> {
             Text("No matching jobs right now.")

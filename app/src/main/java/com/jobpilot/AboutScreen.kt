@@ -38,7 +38,7 @@ fun AboutScreen(onBack: () -> Unit) {
         }
         Section("What it never does") {
             Text("It never applies for you. You fill in and send every application yourself.")
-            Text("It never reads LinkedIn, Naukri or your browser. It only opens the links.")
+            Text("It never reads your screen, the job apps or your browser. Jobs come only from your alert emails.")
             Text("It has no server of its own. Your jobs and settings stay on this phone.")
         }
         Section("Developer") { Text("Arjun PS") }

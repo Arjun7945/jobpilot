@@ -126,6 +126,12 @@ fun Rule() = HorizontalDivider(thickness = 1.dp, color = colors.outlineVariant)
 @Composable
 fun Note(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = type.bodySmall, color = colors.onSurfaceVariant)
 
+/** Says whose jobs a list shows, for those who hunt in more than one account. */
+@Composable
+fun AccountLine(settings: Settings) {
+    if (settings.accounts.size > 1) Note("Jobs from ${settings.gmailAddress}", Modifier.padding(bottom = 10.dp))
+}
+
 @Composable
 fun Problem(text: String) = Text(text, style = type.bodySmall, color = colors.error)
 

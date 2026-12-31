@@ -22,11 +22,10 @@ class RoundTest {
     private fun item(
         id: String, source: Source = Source.INDEED, postedAt: Long = 0, type: ApplyType = ApplyType.EASY,
         status: JobStatus = JobStatus.NEW, match: Match = Match.YES, skills: List<String> = listOf("Java"), title: String = "Java Developer $id", company: String = "Acme",
-        readAt: Long? = null,
     ) = JobItem(
         JobEntity(
             id, source, title, company, "Pune", "https://example.com/$id", type, postedAt,
-            "", "", null, null, fingerprint = id, foundAt = 0, status = status, readAt = readAt,
+            "", "", null, null, fingerprint = id, foundAt = 0, status = status,
         ),
         Verdict(match, skills),
     )
@@ -198,9 +197,35 @@ class RoundTest {
     }
 
     @Test
-    fun `Android's own button is noticed only when it is JobPilot's`() {
-        assertTrue(isShortcutFor("com.jobpilot", "x.y/x.y.Z:com.jobpilot/com.jobpilot.FillService"))
-        listOf(null, "", "com.jobpilot.debug/com.jobpilot.FillService", "x.y/com.jobpilot.Z").forEach { assertFalse("$it", isShortcutFor("com.jobpilot", it)) }
+    fun `the only address of 3_4 becomes the first account`() {
+        val text = """{"sites":2,"gmailAddress":"a@gmail.com","gmailName":"Asha Nair","gmailFolder":"[Gmail]/All Mail"}"""
+        val s = readSettings(text, json)
+        assertEquals(listOf(MailAccount(FIRST_ACCOUNT, "a@gmail.com", "Asha Nair")), s.accounts)
+        assertEquals(listOf("a@gmail.com", "Asha Nair", "[Gmail]/All Mail"), listOf(s.gmailAddress, s.fullName, s.gmailFolder))
+        assertTrue(needsSaving(text, json))
+        val saved = json.encodeToString(s)
+        assertFalse("converted once only", needsSaving(saved, json))
+        assertEquals(s, readSettings(saved, json))
+        assertTrue("nobody is made up", readSettings("""{"sites":2,"gmailAddress":""}""", json).accounts.isEmpty())
+        val none = json.encodeToString(s.withoutAccount(FIRST_ACCOUNT))
+        assertTrue("a removed account does not come back", readSettings(none, json).accounts.isEmpty())
+    }
+
+    @Test
+    fun `accounts are added, switched and removed, and share the setup`() {
+        val setup = Settings(requirements = Requirements(skills = listOf(Skill("Java"))), huntPick = setOf(Source.INDEED))
+        val two = setup.withAccount("a@gmail.com", "Asha").withAccount("b@gmail.com", "")
+        assertEquals("a new one is used at once", listOf(1, 2, "b@gmail.com"), two.accounts.map { it.id } + two.gmailAddress)
+        assertEquals("a@gmail.com", two.activate(1).gmailAddress)
+        assertEquals("an account that is not there changes nothing", two, two.activate(9))
+        assertEquals(listOf(setup.requirements, setup.huntPick), two.activate(1).run { listOf(requirements, huntPick) })
+        val again = two.withAccount("A@Gmail.com", "")
+        assertEquals("the same address keeps its id and name", listOf(two.accounts, 1), listOf(again.accounts, again.activeId))
+        assertEquals("removing the active one goes on with another", "a@gmail.com", two.withoutAccount(2).gmailAddress)
+        assertEquals("removing another keeps the active one", "b@gmail.com", two.withoutAccount(1).gmailAddress)
+        assertEquals("ids are never used twice", 3, two.withoutAccount(2).withAccount("c@gmail.com", "").activeId)
+        val none = two.withoutAccount(1).withoutAccount(2)
+        assertEquals(listOf(null, "", 0), listOf(none.account, none.gmailAddress, none.activeId))
     }
 
     @Test
@@ -241,7 +266,7 @@ class RoundTest {
         assertTrue(old.resumes.isEmpty())
         assertEquals("the typed name stays until Gmail gives one", "Asha", old.fullName)
         assertEquals("Healthcare", old.inShort())
-        val full = old.copy(gmailName = "Asha Mary Nair", requirements = old.requirements.copy(years = 1), resumes = listOf(Resume("id", "cv.pdf", ResumeRules.PDF, 5, 7)))
+        val full = old.withAccount("a@b.c", "Asha Mary Nair").copy(requirements = old.requirements.copy(years = 1), resumes = listOf(Resume("id", "cv.pdf", ResumeRules.PDF, 5, 7)))
         assertEquals("Healthcare, 1 year", full.inShort())
         assertEquals("Asha Mary Nair", full.fullName)
         assertEquals(listOf("AN", "A", "A", ""), listOf("Asha Mary Nair", "asha", " asha@example.com ", " ").map(::initials))

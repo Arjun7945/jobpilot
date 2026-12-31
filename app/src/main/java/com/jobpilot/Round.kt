@@ -2,7 +2,7 @@ package com.jobpilot
 
 import kotlinx.serialization.Serializable
 
-/** A job as a round or a reading run needs it, so it stays the same even if the job list changes meanwhile. */
+/** A job as a round needs it, so it stays the same even if the job list changes meanwhile. */
 @Serializable
 data class PickedJob(val id: String, val source: Source, val title: String, val company: String, val url: String) {
     companion object {

@@ -49,6 +49,10 @@ fun HuntScreen(model: MainViewModel, links: Links) {
             Text("Before the first hunt: ${missing.joinToString()}", color = MaterialTheme.colorScheme.primary)
             PrimaryButton("Set up JobPilot", links.guide, Modifier.fillMaxWidth())
         } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Email", style = MaterialTheme.typography.titleSmall)
+            if (settings.accounts.size > 1) Choices(settings.accounts.map { it.id to it.address }, settings.activeId, enabled = !checking, onSelect = model::useAccount)
+            else Text(settings.gmailAddress)
+            QuietButton("Add or remove emails", links.sites)
             Text("Where to hunt", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (sites.size > 1) TickChip("All", hunted.size == sites.size, enabled = free) { model.update { it.copy(huntPick = emptySet()) } }

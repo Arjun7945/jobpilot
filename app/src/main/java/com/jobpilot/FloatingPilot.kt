@@ -133,24 +133,7 @@ private fun FilesLine(app: JobPilotApp, jobId: String) {
     }
 }
 
-/** Over the job app while JobPilot reads. */
-@Composable
-fun FloatingReader(app: JobPilotApp) {
-    val reading by app.store.reading.collectAsStateWithLifecycle()
-    val now = reading?.takeIf { !it.over } ?: return
-    Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Ring((now.number - 1) / now.jobs.size.toFloat(), 46.dp)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text("Reading job ${now.number} of ${now.jobs.size}", style = MaterialTheme.typography.titleSmall)
-                Note("Only reading. Nothing is sent.")
-            }
-            SecondaryButton("Stop", { app.readings.stop() })
-        }
-    }
-}
-
-/** The frame both share. The short line at the top shows that it can be dragged. */
+/** The frame. The short line at the top shows that it can be dragged. */
 @Composable
 private fun Card(content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme

@@ -115,24 +115,17 @@ class JobMatcherTest {
     }
 
     @Test
-    fun `the page text keeps the description and drops the site's buttons`() {
-        val lines = listOf("Java Developer", "Acme", "Easy Apply", "Save", "Full job description", "We build things.", "Show more", "Java and Docker", "Report job")
-        assertEquals("We build things.\nJava and Docker", PageText.clean(lines, "Java Developer"))
-        val glassdoor = listOf("Java Developer", "Acme Logo", "Acme Rate", "Is your resume a good match?", "Get insights", "Your qualifications for this job", "You have a qualification in Spring Boot.", "You don't have a qualification in Tomcat.", "We build things.")
-        assertEquals("Spring Boot\nTomcat\nWe build things.", PageText.clean(glassdoor, "Java Developer"))
-        // As Indeed gives it: shortened, in one piece, and line by line.
+    fun `a description that an older version read is shown once, not three times`() {
+        // As Indeed gave it: shortened, in one piece, and line by line.
         val real = listOf(
-            "Java Full Stack / eCommerce", "Post - Java Full Stack Experience Required - 5+ years Job Location - UAE 5: Java 21, Spring Boot 4.x (MVC, Security), Git...",
-            "Post - Java Full Stack", "Experience Required - 5+ years", "Job Location - UAE", "5: Java 21, Spring Boot 4.x (MVC, Security),", "Git...", "Is there a problem with this job?",
-            "Get email updates about Java jobs in Remote", "Post - Java Full Stack Experience Required - 5+ years Job Location - UAE 5: Java 21, Spring Boot 4.x (MVC, Security), GitLab CI/CD and SonarQube.",
-            "GitLab CI/CD and SonarQube.", "Matching qualification, JUnit, Matching qualification, Maven",
+            "Post - Java Full Stack Experience Required - 5+ years Job Location - UAE 5: Java 21, Spring Boot 4.x (MVC, Security), Git...",
+            "Post - Java Full Stack", "Experience Required - 5+ years", "Job Location - UAE", "5: Java 21, Spring Boot 4.x (MVC, Security),", "Git...",
+            "Post - Java Full Stack Experience Required - 5+ years Job Location - UAE 5: Java 21, Spring Boot 4.x (MVC, Security), GitLab CI/CD and SonarQube.",
+            "GitLab CI/CD and SonarQube.",
         )
-        assertEquals(
-            "Post - Java Full Stack\nExperience Required - 5+ years\nJob Location - UAE\n5: Java 21, Spring Boot 4.x (MVC, Security),\nGitLab CI/CD and SonarQube.",
-            PageText.clean(real, "Java Full Stack / eCommerce"),
-        )
-        assertEquals("a second time changes nothing", PageText.clean(real, "x").lines().drop(1), PageText.tidy(PageText.clean(real, "x").lines()).lines().drop(1))
-        assertEquals("Acme\nWe build things.", PageText.clean(listOf("Java Developer", "Acme", "Apply now", "We build things."), "Java Developer"))
+        val text = PageText.tidy(real)
+        assertEquals("Post - Java Full Stack\nExperience Required - 5+ years\nJob Location - UAE\n5: Java 21, Spring Boot 4.x (MVC, Security),\nGitLab CI/CD and SonarQube.", text)
+        assertEquals("a second time changes nothing", text, PageText.tidy(text.lines()))
     }
 
     @Test
@@ -189,7 +182,8 @@ class JobMatcherTest {
         assertTrue(changed.skills.isEmpty())
         assertEquals(old, readSettings(json.encodeToString(old), json))
         assertEquals("a new user starts with no lists, no name and no address", Requirements(), firstSettings().requirements)
-        assertEquals(listOf("", "", "", ""), firstSettings().run { listOf(gmailAddress, gmailName, name, field) })
+        assertEquals(listOf("", "", ""), firstSettings().run { listOf(gmailAddress, fullName, field) })
+        assertTrue(firstSettings().accounts.isEmpty())
     }
 
     @Test

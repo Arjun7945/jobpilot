@@ -10,6 +10,7 @@ import java.time.ZoneId
 import javax.mail.AuthenticationFailedException
 import javax.mail.MessagingException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -61,22 +63,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, WHILE_VISIBLE, null)
 
-    /** The jobs that pass the user's filter. Every list and count on the Jobs, Choose and Pilot pages starts from these. */
-    val shown: StateFlow<Shown?> = combine(jobs, settings.map { it.filter }.distinctUntilChanged()) { all, filter ->
-        all?.let { list -> filter.apply(list, LocalDate.now(), ZoneId.systemDefault()).let { Shown(it.items, it.noPlace, list.size) } }
+    /** The ids of the jobs that came to the active account. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val mine = settings.map { it.activeId }.distinctUntilChanged().flatMapLatest { app.jobs.idsIn(it) }.map { it.toSet() }
+
+    /** The jobs of the active account that pass the user's filter. Every list and count on the Jobs, Choose and Pilot pages starts from these. */
+    val shown: StateFlow<Shown?> = combine(jobs, mine, settings.map { it.filter }.distinctUntilChanged()) { all, mine, filter ->
+        all?.filter { it.job.id in mine }?.let { list -> filter.apply(list, LocalDate.now(), ZoneId.systemDefault()).let { Shown(it.items, it.noPlace, list.size) } }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, WHILE_VISIBLE, null)
 
     val huntProgress = app.collector.progress
 
     val round = app.store.round
-    val reading = app.store.reading
     val applications: StateFlow<List<JobApplication>?> = app.jobs.applications().stateIn(viewModelScope, WHILE_VISIBLE, null)
 
     /** The open jobs the user can choose from, best first. Null while loading. */
     val offered: StateFlow<List<JobItem>?> = combine(jobs, shown) { all, shown ->
         if (all == null || shown == null) null
         else {
-            // Judged among all jobs, so one that was applied to elsewhere is noticed even when the filter hides it.
+            // Judged among all jobs, so one that was applied to elsewhere is noticed even when the filter or another account hides it.
             val pass = shown.items.map { it.job.id }.toSet()
             Picks.open(all).filter { it.job.id in pass }
         }
@@ -125,8 +130,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun findAlerts() {
         if (_finder.value == Finder.Looking) return
         _finder.value = Finder.Looking
+        val account = settings.value.activeId
         viewModelScope.launch {
-            _finder.value = try {
+            val result = try {
                 Finder.Done(app.collector.findAlerts())
             } catch (e: AuthenticationFailedException) {
                 Finder.Failed("Gmail rejected the sign-in. Check the address and app password.")
@@ -135,15 +141,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: MessagingException) {
                 Finder.Failed("Could not reach Gmail. Check the internet connection.")
             }
+            if (settings.value.activeId == account) _finder.value = result
         }
     }
 
     fun cancelHunt() = app.scheduler.cancelWaiting()
 
-    /** Clears the jobs found so far. [onDone] is told whether it was done: not during a round, a reading or a hunt. */
+    /** Clears the jobs found so far. [onDone] is told whether it was done: not during a round or a hunt. */
     fun startFresh(everything: Boolean, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val done = round.value?.over != false && reading.value?.over != false && app.collector.startFresh(everything)
+            val done = round.value?.over != false && app.collector.startFresh(everything)
             if (done) chosen.value = emptySet()
             onDone(done)
         }
@@ -166,15 +173,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun stopRound() = app.rounds.stop()
 
     fun closeRound() = app.rounds.close()
-
-    /** Reads the full pages of [items] and saves them. */
-    fun readDetails(items: List<JobItem>) {
-        Reading.of(items)?.let(app.readings::start)
-    }
-
-    fun stopReading() = app.readings.stop()
-
-    fun closeReading() = app.readings.close()
 
     /** What the user says about a job on the Jobs and Activity pages. */
     fun setStatus(job: PickedJob, status: JobStatus) {
@@ -201,15 +199,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Signs in once before saving, so a typo shows up now and not hours later in the background. */
-    fun connectGmail(address: String, appPassword: String) {
+    /** Signs in once before saving, so a typo shows up now and not hours later in the background. [onDone] is called when it worked. */
+    fun connectGmail(address: String, appPassword: String, onDone: () -> Unit) {
         val password = appPassword.filterNot(Char::isWhitespace)
         _gmail.value = GmailState.Checking
         viewModelScope.launch {
             _gmail.value = try {
                 val name = withContext(Dispatchers.IO) { GmailClient(address.trim(), password).signIn() }
-                app.store.savePassword(password)
-                update { it.copy(gmailAddress = address.trim(), gmailName = name.orEmpty()) }
+                app.store.connect(address.trim(), password, name.orEmpty())
+                switched()
+                onDone()
                 GmailState.Idle
             } catch (e: AuthenticationFailedException) {
                 GmailState.Failed("Gmail rejected the sign-in. Use a 16-letter app password, not your normal password.")
@@ -219,25 +218,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun disconnectGmail() {
-        app.store.forgetPassword()
-        update { it.copy(gmailName = "") }
+    /** Hunt, Jobs and Pilot are about this account from now on. Not during a hunt. */
+    fun useAccount(id: Int) {
+        if (checking.value || id == settings.value.activeId) return
+        update { it.activate(id) }
+        switched()
     }
 
-    private var askedForName = false
+    /** [onDone] is told whether it was done: not during a round or a hunt. */
+    fun removeAccount(id: Int, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val done = round.value?.over != false && app.collector.removeAccount(id)
+            if (done) switched()
+            onDone(done)
+        }
+    }
 
-    /** For those who connected Gmail before JobPilot showed their name. Tried once each time the app runs. */
+    /** What was ticked, looked up or typed wrong belongs to the account before. */
+    private fun switched() {
+        chosen.value = emptySet()
+        _finder.value = Finder.Idle
+        _gmail.value = GmailState.Idle
+    }
+
+    private val askedForName = mutableSetOf<Int>()
+
+    /** For those who connected Gmail before JobPilot showed their name. Tried once for each account while the app runs. */
     fun loadName() {
-        val settings = settings.value
-        if (askedForName || settings.gmailName.isNotEmpty() || !hasPassword.value) return
-        askedForName = true
+        val account = settings.value.account ?: return
+        if (account.name.isNotEmpty() || !hasPassword.value || !askedForName.add(account.id)) return
         viewModelScope.launch {
             val name = try {
-                withContext(Dispatchers.IO) { GmailClient(settings.gmailAddress, app.store.password().orEmpty()).signIn() }
+                withContext(Dispatchers.IO) { GmailClient(account.address, app.store.password(account.id).orEmpty()).signIn() }
             } catch (_: MessagingException) {
                 null // The page shows the address instead, and a hunt tells the user when Gmail does not work.
             }
-            if (name != null && hasPassword.value) update { it.copy(gmailName = name) }
+            if (name != null) update { now -> now.copy(accounts = now.accounts.map { if (it.id == account.id) it.copy(name = name) else it }) }
         }
     }
 

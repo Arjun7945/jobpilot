@@ -29,22 +29,33 @@ class Collector(private val store: SettingsStore, private val jobs: JobDao) {
     /** What the hunt is doing now, or null when none is going on. */
     val progress: StateFlow<HuntProgress?> = _progress.asStateFlow()
 
-    /** Reads the sites ticked for the hunt. */
+    /** Reads the sites ticked for the hunt, in the account that is active when it starts. */
     suspend fun run(): CheckResult = oneAtATime.withLock {
-        _progress.value = HuntProgress(store.settings.value.huntPick)
+        val settings = store.settings.value
+        _progress.value = HuntProgress(settings.huntPick)
         try {
-            withContext(Dispatchers.IO) { collect() }.also { store.saveLastCheck(it.check) }
+            withContext(Dispatchers.IO) { collect(settings) }.also { store.saveLastCheck(settings.activeId, it.check) }
         } finally {
             _progress.value = null
         }
     }
 
-    /** Clears what was found so far, and with [everything] also what was applied to. Returns false, and changes nothing, while a check is going on. */
-    suspend fun startFresh(everything: Boolean): Boolean {
+    /** Clears what was found in the active account, or with [everything] all jobs of all accounts. Returns false, and changes nothing, while a check is going on. */
+    suspend fun startFresh(everything: Boolean): Boolean = unlessHunting {
+        if (everything) jobs.clearEverything() else jobs.clearFound(store.settings.value.activeId)
+        store.startFresh(everything)
+    }
+
+    /** Forgets an account, its app password and its open jobs. Returns false, and changes nothing, while a check is going on. */
+    suspend fun removeAccount(id: Int): Boolean = unlessHunting {
+        store.removeAccount(id)
+        jobs.removeAccount(id)
+    }
+
+    private suspend fun unlessHunting(action: suspend () -> Unit): Boolean {
         if (!oneAtATime.tryLock()) return false
         try {
-            jobs.startFresh(everything)
-            store.startFresh()
+            action()
         } finally {
             oneAtATime.unlock()
         }
@@ -56,21 +67,21 @@ class Collector(private val store: SettingsStore, private val jobs: JobDao) {
         val settings = store.settings.value
         val senders = settings.senders + Source.entries.filter { settings.senders[it].isNullOrEmpty() }.associateWith { it.defaultSenders }
         val since = Date(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(AlertFinder.DAYS))
-        AlertFinder.sort(GmailClient(settings.gmailAddress, store.password().orEmpty()).envelopes(settings.gmailFolder, since, senders.values.flatten()), senders)
+        AlertFinder.sort(GmailClient(settings.gmailAddress, store.password(settings.activeId).orEmpty()).envelopes(settings.gmailFolder, since, senders.values.flatten()), senders)
     }
 
-    private suspend fun collect(): CheckResult {
-        val settings = store.settings.value
+    private suspend fun collect(settings: Settings): CheckResult {
+        val account = settings.activeId
         val sites = settings.hunted.takeIf { it.size < settings.connected.size }.orEmpty()
         val senders = settings.enabledSenders.filterKeys { it in settings.hunted }
         val now = System.currentTimeMillis()
-        val password = runCatching { store.password() }.getOrNull()
+        val password = runCatching { store.password(account) }.getOrNull()
         if (settings.gmailAddress.isBlank() || password == null) return failed(now, "Connect your Gmail in Settings first.")
         if (senders.isEmpty()) return failed(now, "No job site is switched on. See Settings, Gmail and job sites.")
 
         jobs.deleteOldJobs(now - TimeUnit.DAYS.toMillis(KEEP_DAYS))
         jobs.deleteOldSeen(now - TimeUnit.DAYS.toMillis(KEEP_DAYS))
-        val seen = jobs.seenIds().toSet()
+        val seen = jobs.seenIds(account).toSet()
         var read = 0
         var unreadable = 0
         val added = mutableListOf<Pair<JobEntity, Verdict>>()
@@ -89,7 +100,7 @@ class Collector(private val store: SettingsStore, private val jobs: JobDao) {
                 val found = AlertParser.parse(email.source, email.body, email.receivedAt)
                 read++
                 if (found.isEmpty()) unreadable++
-                val new = runBlocking { jobs.saveEmail(SeenEmail(email.messageId, now), found.map { JobEntity.of(it, now) }) }
+                val new = runBlocking { jobs.saveEmail(SeenEmail(email.messageId, now, account), found.map { JobEntity.of(it, now) }) }
                     .map { it to JobMatcher.check(it.toJob(), settings.requirements, now) }
                 added += new
                 _progress.update { it?.email(email.source, new.map { (job, verdict) -> Catch(job.id, job.title, job.company, verdict.match) }) }

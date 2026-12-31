@@ -42,15 +42,13 @@ fun SettingsScreen(model: MainViewModel, links: SettingsLinks) {
     val connected by model.hasPassword.collectAsStateWithLifecycle()
     val skills = settings.requirements.skills
     val bar = rememberMayShowBar()
-    val reads = rememberServiceOn()
-    val shortcut = rememberShortcutOn()
 
     FormPage("Settings") {
         Column {
             MenuRow("Profile", listOf(settings.fullName, settings.files(letters = false).maxByOrNull { it.usedAt }?.name ?: "no resume yet").filter { it.isNotBlank() }.joinToString().replaceFirstChar { it.uppercase() }, settings.files(letters = false).isEmpty(), links.profile)
             MenuRow("My skills and preferences", if (skills.isEmpty()) "No skills yet" else skills.take(4).joinToString { it.name } + if (skills.size > 4) " and ${skills.size - 4} more" else "", skills.isEmpty(), links.skills)
-            MenuRow("Gmail and job sites", if (connected) "Connected as ${settings.gmailAddress}" else "Gmail is not connected", !connected, links.sites)
-            MenuRow("Permissions", if (shortcut) "A JobPilot button is always on your screen. See how to remove it" else (if (bar) "Floating pilot is on" else "Floating pilot is off") + if (reads) ", full details on" else "", !bar || shortcut, links.permissions)
+            MenuRow("Gmail and job sites", if (connected) settings.gmailAddress + (settings.accounts.size - 1).let { if (it > 0) " and $it more" else "" } else "Gmail is not connected", !connected, links.sites)
+            MenuRow("Permissions", if (bar) "Floating pilot is on" else "Floating pilot is off", !bar, links.permissions)
             MenuRow("Start fresh", "Clear the jobs found so far, or everything", false, links.fresh)
             Rule()
         }
@@ -129,16 +127,15 @@ private fun FolderSection(saved: String, onSave: (String) -> Unit) = Section("Wh
 fun PermissionsScreen(onBack: () -> Unit) = FormPage("Permissions", onBack) {
     BarPermission()
     NotificationPermission()
-    ReadingPermission()
 }
 
 @Composable
 fun FreshScreen(model: MainViewModel, onBack: () -> Unit) {
+    val settings by model.settings.collectAsStateWithLifecycle()
     val round by model.round.collectAsStateWithLifecycle()
-    val reading by model.reading.collectAsStateWithLifecycle()
     val checking by model.checking.collectAsStateWithLifecycle()
     val connected by model.hasPassword.collectAsStateWithLifecycle()
-    val applying = round?.over == false || reading?.over == false
+    val applying = round?.over == false
     val free = !applying && !checking
     /** What is being asked about: true for everything, false for the found jobs, null for nothing. */
     var asking by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -154,10 +151,11 @@ fun FreshScreen(model: MainViewModel, onBack: () -> Unit) {
             false -> Problem("Nothing was cleared, because JobPilot is busy. Try again in a moment.")
             null -> Unit
         }
-        Section("Clear found jobs", "Keeps the jobs you applied to, skipped or hid, and your Activity, so they do not come up again.") {
+        val several = settings.accounts.size > 1
+        Section("Clear found jobs", (if (several) "Only those of ${settings.gmailAddress}. " else "") + "Keeps the jobs you applied to, skipped or hid, and your Activity, so they do not come up again.") {
             SecondaryButton("Clear found jobs", { asking = false }, Modifier.fillMaxWidth(), enabled = free)
         }
-        Section("Clear everything", "Also clears the jobs you applied to, skipped or hid, and all of your Activity.") {
+        Section("Clear everything", (if (several) "Clears the jobs of all your emails. " else "") + "Also clears the jobs you applied to, skipped or hid, and all of your Activity.") {
             SecondaryButton("Clear everything", { asking = true }, Modifier.fillMaxWidth(), enabled = free)
         }
         Note("Both keep your profile, resumes, cover letters, skills, settings and Gmail.")
@@ -169,10 +167,10 @@ fun FreshScreen(model: MainViewModel, onBack: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (everything) {
-                        Text("All jobs, the jobs you applied to and your whole Activity are deleted. This cannot be undone.")
+                        Text("All jobs${if (settings.accounts.size > 1) " of all your emails" else ""}, the jobs you applied to and your whole Activity are deleted. This cannot be undone.")
                         Text("JobPilot will no longer know where you applied. If such a job is hunted again, it is offered to you again.")
                     } else {
-                        Text("The jobs found so far are deleted. This cannot be undone.")
+                        Text("The jobs found so far${if (settings.accounts.size > 1) " in ${settings.gmailAddress}" else ""} are deleted. This cannot be undone.")
                         Text("Jobs you applied to, skipped or hid stay, and so does your Activity.")
                     }
                 }
@@ -187,18 +185,61 @@ fun FreshScreen(model: MainViewModel, onBack: () -> Unit) {
 
 fun openPage(context: Context, url: String) = openSystem(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)), "Open $url in a browser.")
 
+/** The accounts to hunt in, and the way to add one. The first is needed; the setup is the same for all. */
 @Composable
 fun GmailSection(model: MainViewModel, settings: Settings) {
     val connected by model.hasPassword.collectAsStateWithLifecycle()
-    val state by model.gmail.collectAsStateWithLifecycle()
-    if (connected) {
-        Section("Gmail", "Connected as ${settings.gmailAddress}. JobPilot reads your job alerts, and your name from an email you sent. It changes nothing.") {
-            QuietButton("Disconnect Gmail", model::disconnectGmail)
+    val hunting by model.checking.collectAsStateWithLifecycle()
+    val round by model.round.collectAsStateWithLifecycle()
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<MailAccount?>(null) }
+    var failed by rememberSaveable { mutableStateOf(false) }
+    if (settings.accounts.isNotEmpty()) Section(
+        "Your Gmail",
+        "JobPilot reads your job alerts, and your name from an email you sent. It changes nothing in Gmail." +
+            if (settings.accounts.size > 1) " It hunts in one email at a time, and each has its own job list. Skills, portals and all other settings are the same." else "",
+    ) {
+        val applying = round?.over == false
+        settings.accounts.forEach { account ->
+            val active = account.id == settings.activeId
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(account.address, style = MaterialTheme.typography.titleSmall)
+                if (active) Text(if (connected) "In use" else "Needs its app password again", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                ButtonFlow {
+                    if (!active) QuietButton("Use this email", { adding = false; model.useAccount(account.id) }, enabled = !hunting)
+                    QuietButton("Remove", { failed = false; removing = account }, enabled = !hunting && !applying)
+                }
+            }
         }
-        return
+        if (hunting) Note("JobPilot is hunting. You can switch or remove an email when it is done.")
+        else if (applying) Note("You can remove an email when your round on the Pilot tab is over.")
+        if (failed) Problem("Nothing was removed, because JobPilot is busy. Try again in a moment.")
+        if (connected && !adding) SecondaryButton("Add another email", { adding = true }, Modifier.fillMaxWidth(), enabled = !hunting)
     }
+    if (!connected || adding) ConnectSection(model, if (connected) "" else settings.gmailAddress, onDone = { adding = false }, onCancel = { adding = false }.takeIf { connected })
+    removing?.let { account ->
+        AlertDialog(
+            onDismissRequest = { removing = null }, title = { Text("Remove this email?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("JobPilot deletes the app password of ${account.address} and the jobs found in it. This cannot be undone. Your Gmail itself does not change.")
+                    Text("Jobs you applied to or skipped are remembered, and Activity stays.")
+                    if (settings.accounts.size == 1) Text("This is your only email. JobPilot cannot hunt until you add one again.")
+                }
+            },
+            confirmButton = { PrimaryButton("Remove", { removing = null; model.removeAccount(account.id) { failed = !it } }) },
+            dismissButton = { SecondaryButton("Cancel", { removing = null }) },
+        )
+    }
+}
+
+/** [known] is the address to start with. [onCancel] is null when an account is needed. */
+@Composable
+private fun ConnectSection(model: MainViewModel, known: String, onDone: () -> Unit, onCancel: (() -> Unit)?) {
+    val state by model.gmail.collectAsStateWithLifecycle()
+    val hunting by model.checking.collectAsStateWithLifecycle()
     Section(
-        "Connect Gmail",
+        if (onCancel == null) "Connect Gmail" else "Add another email",
         "JobPilot needs an app password, a separate 16-letter password that only it uses. Your normal password stays with you.",
     ) {
         val context = LocalContext.current
@@ -206,8 +247,9 @@ fun GmailSection(model: MainViewModel, settings: Settings) {
         QuietButton("Open Google security", { openPage(context, "https://myaccount.google.com/security") })
         Text("2. Create an app password. Any name will do, such as JobPilot.")
         QuietButton("Open app passwords", { openPage(context, "https://myaccount.google.com/apppasswords") })
+        if (onCancel != null) Note("Check the picture at the top of that page: it must be the account you are adding.")
         Text("3. Copy the 16 letters and paste them here. They are stored encrypted, on this phone only.")
-        var address by rememberSaveable { mutableStateOf(settings.gmailAddress) }
+        var address by rememberSaveable(known) { mutableStateOf(known) }
         var password by remember { mutableStateOf("") }
         Field(address, { address = it }, "Gmail address", keyboard = KeyboardType.Email)
         OutlinedTextField(
@@ -218,9 +260,10 @@ fun GmailSection(model: MainViewModel, settings: Settings) {
         (state as? GmailState.Failed)?.let { Problem(it.message) }
         val checking = state == GmailState.Checking
         SecondaryButton(
-            if (checking) "Connecting" else "Connect Gmail", { model.connectGmail(address, password) }, Modifier.fillMaxWidth(),
-            enabled = !checking && '@' in address && password.isNotBlank(),
+            if (checking) "Connecting" else if (onCancel == null) "Connect Gmail" else "Add this email", { model.connectGmail(address, password, onDone) }, Modifier.fillMaxWidth(),
+            enabled = !checking && !hunting && '@' in address && password.isNotBlank(),
         )
+        if (onCancel != null) QuietButton("Cancel", onCancel, enabled = !checking)
     }
 }
 

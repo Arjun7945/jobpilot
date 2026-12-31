@@ -1,6 +1,7 @@
 package com.jobpilot
 
 import android.content.Context
+import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,6 +10,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -29,9 +31,20 @@ data class Requirements(
     val hiddenCompanies: List<String> = emptyList(),
 )
 
+/** One Gmail address to hunt in. [name] is the user's name as Gmail has it. The app password is kept apart, encrypted. */
+@Serializable
+data class MailAccount(val id: Int, val address: String, val name: String = "")
+
+/** The account that the only Gmail address of versions up to 3.4 became. */
+const val FIRST_ACCOUNT = 1
+
 @Serializable
 data class Settings(
-    val gmailAddress: String = "",
+    val accounts: List<MailAccount> = emptyList(),
+    /** The account that hunts and lists are about. */
+    val activeId: Int = 0,
+    /** Ids are never used twice, so what was kept for a removed account cannot turn up under a new one. */
+    val nextAccountId: Int = FIRST_ACCOUNT,
     val gmailFolder: String = "INBOX",
     val lookBackDays: Int = 3,
     val disabledSources: Set<Source> = emptySet(),
@@ -40,8 +53,7 @@ data class Settings(
     val priorityOn: Boolean = false,
     /** Percentage of each site's alert emails to read while [priorityOn]. A missing site counts as 100. */
     val effort: Map<Source, Int> = emptyMap(),
-    /** The user's name as Gmail has it. [name] is what they typed in 3.1, which had asked for it. */
-    val gmailName: String = "",
+    /** What the user typed in 3.1, which had asked for their name. */
     val name: String = "",
     /** Their line of work as a [Profession] name. */
     val field: String = "",
@@ -58,8 +70,27 @@ data class Settings(
     /** The site that the Jobs and Pilot pages are limited to, or null for all. */
     val jobsSite: Source? = null,
 ) {
+    val account: MailAccount? get() = accounts.firstOrNull { it.id == activeId }
+
+    val gmailAddress: String get() = account?.address.orEmpty()
+
     /** The user's full name, or "" when it is not known. */
-    val fullName: String get() = gmailName.ifBlank { name }
+    val fullName: String get() = account?.name.orEmpty().ifBlank { name }
+
+    /** Adds an account and makes it the active one. An address that is there already keeps its id, and so its jobs. */
+    fun withAccount(address: String, name: String): Settings {
+        val known = accounts.firstOrNull { it.address.equals(address, ignoreCase = true) }
+        return if (known != null) copy(accounts = accounts.map { if (it == known) it.copy(name = name.ifBlank { it.name }) else it }, activeId = known.id)
+        else copy(accounts = accounts + MailAccount(nextAccountId, address, name), activeId = nextAccountId, nextAccountId = nextAccountId + 1)
+    }
+
+    /** Removes an account. If it was the active one, the first of the others takes over. */
+    fun withoutAccount(id: Int): Settings {
+        val left = accounts.filter { it.id != id }
+        return copy(accounts = left, activeId = if (activeId == id) left.firstOrNull()?.id ?: 0 else activeId)
+    }
+
+    fun activate(id: Int): Settings = if (accounts.any { it.id == id }) copy(activeId = id) else this
 
     /** The cover letters, or the resumes. */
     fun files(letters: Boolean): List<Resume> = resumes.filter { it.letter == letters }
@@ -96,9 +127,16 @@ fun firstSettings() = Settings(guiding = true).knowNewSites()
 
 /** Reads saved settings. Up to 2.1 the date and the places were requirements; they become the filter. */
 fun readSettings(text: String, json: Json): Settings {
-    val saved = json.parseToJsonElement(text).jsonObject["requirements"]?.jsonObject.orEmpty()
+    val root = json.parseToJsonElement(text).jsonObject
+    val saved = root["requirements"]?.jsonObject.orEmpty()
     return json.decodeFromString<Settings>(text).let { if (isOldFilter(saved)) it.copy(filter = oldFilter(saved)) else it }.knowNewSites()
+        .let { if (hasOldAccount(root)) it.withAccount(root.text("gmailAddress"), root.text("gmailName")) else it }
 }
+
+/** Up to 3.4 there was one address, and no list of accounts. */
+private fun hasOldAccount(root: Map<String, JsonElement>) = "accounts" !in root && root.text("gmailAddress").isNotBlank()
+
+private fun Map<String, JsonElement>.text(key: String) = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
 
 private val OLD_FILTER = setOf("locations", "includeRemote", "postedWithinDays")
 
@@ -113,7 +151,7 @@ private fun oldFilter(requirements: Map<String, JsonElement>) = JobFilter(
 /** True for settings that [readSettings] had to convert, so the result has to be saved at once. */
 fun needsSaving(text: String, json: Json): Boolean {
     val root = json.parseToJsonElement(text).jsonObject
-    return "sites" !in root || isOldFilter(root["requirements"]?.jsonObject.orEmpty())
+    return "sites" !in root || hasOldAccount(root) || isOldFilter(root["requirements"]?.jsonObject.orEmpty())
 }
 
 /** Outcome of the latest check, shown on the Home screen. */
@@ -150,13 +188,19 @@ class SettingsStore(context: Context) {
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
     init {
-        // What was converted from an older version is written down at once, so it is never converted again.
-        if (prefs.getString("settings", null)?.let { needsSaving(it, json) } != false) {
-            prefs.edit().putString("settings", json.encodeToString(_settings.value)).apply()
-        }
+        // What was converted from an older version is written down at once, so it is never converted again. The password and
+        // the last hunt of the only account go to its new place in the same step.
+        if (prefs.getString("settings", null)?.let { needsSaving(it, json) } != false || prefs.contains("password")) prefs.edit().apply {
+            putString("settings", json.encodeToString(_settings.value))
+            listOf("password" to passwordKey(FIRST_ACCOUNT), "lastCheck" to checkKey(FIRST_ACCOUNT)).forEach { (old, new) ->
+                prefs.getString(old, null)?.let { putString(new, it).remove(old) }
+            }
+        }.apply()
     }
 
-    private val _lastCheck = MutableStateFlow(read<LastCheck>("lastCheck"))
+    private val _lastCheck = MutableStateFlow(read<LastCheck>(checkKey(_settings.value.activeId)))
+
+    /** The last hunt in the active account. */
     val lastCheck: StateFlow<LastCheck?> = _lastCheck.asStateFlow()
 
     private val _round = MutableStateFlow(read<Round>("round"))
@@ -164,37 +208,41 @@ class SettingsStore(context: Context) {
     /** The jobs the user is applying to now, or has just gone through. Null when there is no round. */
     val round: StateFlow<Round?> = _round.asStateFlow()
 
-    private val _reading = MutableStateFlow(read<Reading>("reading"))
-    val reading: StateFlow<Reading?> = _reading.asStateFlow()
+    private val _hasPassword = MutableStateFlow(prefs.contains(passwordKey(_settings.value.activeId)))
 
-    private val _hasPassword = MutableStateFlow(prefs.contains("password"))
+    /** Whether the active account can be read. */
     val hasPassword: StateFlow<Boolean> = _hasPassword.asStateFlow()
 
     init {
         // Up to 2.2 JobPilot filled in forms. The answers for that, such as phone number and salary, and the state of such a
-        // run have no use any more, so they do not stay on the phone.
-        if (prefs.contains("answers") || prefs.contains("run")) prefs.edit().remove("answers").remove("run").apply()
+        // run have no use any more, so they do not stay on the phone. Nor does the state of the page reading, which ended with 3.4.
+        val old = listOf("answers", "run", "reading").filter(prefs::contains)
+        if (old.isNotEmpty()) prefs.edit().apply { old.forEach(::remove) }.apply()
     }
 
     @Synchronized
-    fun update(change: (Settings) -> Settings) {
-        val next = change(_settings.value)
-        prefs.edit().putString("settings", json.encodeToString(next)).apply()
+    fun update(change: (Settings) -> Settings) = save(change(_settings.value))
+
+    /** Writes [next], with what [also] adds in the same step, and shows the state of the account that is active now. */
+    private fun save(next: Settings, also: SharedPreferences.Editor.() -> Unit = {}) {
+        prefs.edit().putString("settings", json.encodeToString(next)).apply { also() }.apply()
         _settings.value = next
+        _hasPassword.value = prefs.contains(passwordKey(next.activeId))
+        _lastCheck.value = read(checkKey(next.activeId))
     }
 
-    /** Forgets the last round, the last reading and the last hunt. */
+    /** Forgets the last round, and the last hunt of the active account or of [all]. */
     @Synchronized
-    fun startFresh() {
+    fun startFresh(all: Boolean) {
         updateRound { null }
-        updateReading { null }
-        prefs.edit().remove("lastCheck").apply()
-        _lastCheck.value = null
+        val settings = _settings.value
+        save(settings) { settings.accounts.filter { all || it.id == settings.activeId }.forEach { remove(checkKey(it.id)) } }
     }
 
-    fun saveLastCheck(check: LastCheck) {
-        prefs.edit().putString("lastCheck", json.encodeToString(check)).apply()
-        _lastCheck.value = check
+    @Synchronized
+    fun saveLastCheck(account: Int, check: LastCheck) {
+        if (_settings.value.accounts.none { it.id == account }) return
+        save(_settings.value) { putString(checkKey(account), json.encodeToString(check)) }
     }
 
     /** Saved on every step, so a round goes on where it was after a restart. */
@@ -205,13 +253,6 @@ class SettingsStore(context: Context) {
         _round.value = next
     }
 
-    @Synchronized
-    fun updateReading(change: (Reading?) -> Reading?) {
-        val next = change(_reading.value)
-        save("reading", next?.let { json.encodeToString(it) })
-        _reading.value = next
-    }
-
     private fun save(key: String, text: String?) = prefs.edit().apply { if (text == null) remove(key) else putString(key, text) }.apply()
 
     /** Where the user put the floating pilot. */
@@ -219,17 +260,21 @@ class SettingsStore(context: Context) {
         get() = if (prefs.contains("floatX")) prefs.getInt("floatX", 0) to prefs.getInt("floatY", 0) else null
         set(value) = prefs.edit().apply { if (value != null) putInt("floatX", value.first).putInt("floatY", value.second) }.apply()
 
-    fun savePassword(password: String) {
-        prefs.edit().putString("password", box.seal(password)).apply()
-        _hasPassword.value = true
+    /** Keeps an account whose sign-in worked, and makes it the active one. */
+    @Synchronized
+    fun connect(address: String, password: String, name: String) {
+        val next = _settings.value.withAccount(address, name)
+        save(next) { putString(passwordKey(next.activeId), box.seal(password)) }
     }
 
-    fun password(): String? = prefs.getString("password", null)?.let(box::open)
+    fun password(account: Int): String? = prefs.getString(passwordKey(account), null)?.let(box::open)
 
-    fun forgetPassword() {
-        prefs.edit().remove("password").apply()
-        _hasPassword.value = false
-    }
+    @Synchronized
+    fun removeAccount(id: Int) = save(_settings.value.withoutAccount(id)) { remove(passwordKey(id)).remove(checkKey(id)) }
+
+    private fun passwordKey(account: Int) = "password:$account"
+
+    private fun checkKey(account: Int) = "lastCheck:$account"
 
     private inline fun <reified T> read(key: String): T? =
         prefs.getString(key, null)?.let { json.decodeFromString<T>(it) }

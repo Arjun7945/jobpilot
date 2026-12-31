@@ -26,10 +26,7 @@ enum class Source(
      * Career sites of single companies, such as Capgemini or Wipro, that run on SAP's recruiting system. All of them send their
      * alerts from the same domain in the same layout. The links go to each company's own site, so there is no fixed list.
      */
-    CAREERS("Company careers", emptyList(), listOf("jobs2web.com"));
-
-    /** Sites whose job pages JobPilot can read. LinkedIn must never be one: the user does not want to risk that profile. */
-    val canRead: Boolean get() = this == INDEED || this == GLASSDOOR
+    CAREERS("Company careers", emptyList(), listOf("jobs2web.com")),
 }
 
 /** How the job can be applied to, as far as the email says. */

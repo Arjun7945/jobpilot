@@ -81,7 +81,6 @@ fun GuideScreen(model: MainViewModel, onDone: () -> Unit) {
                     Text("Android lets only you change these. Tap a button, switch it on, and come back here.")
                     BarPermission()
                     NotificationPermission()
-                    ReadingPermission()
                 }
                 GuideStep.YOU -> You(model, settings)
                 GuideStep.SKILLS -> Skills(model, settings)

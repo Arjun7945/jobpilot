@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -39,9 +40,9 @@ data class JobEntity(
     val foundAt: Long,
     val status: JobStatus = JobStatus.NEW,
     val statusAt: Long? = null,
-    /** The text of the job's own page. Empty until it was read. */
+    /** The text of the job's own page, which versions up to 3.4 could read. */
     @ColumnInfo(defaultValue = "") val description: String = "",
-    /** When the job's page was opened to read it, even if that did not work, so it is not tried again and again. */
+    /** When such a version opened the job's page. Not used any more. */
     val readAt: Long? = null,
 ) {
     fun toJob() = ParsedJob(
@@ -61,8 +62,16 @@ data class JobEntity(
     }
 }
 
-@Entity(tableName = "seen_emails")
-data class SeenEmail(@PrimaryKey val messageId: String, val seenAt: Long)
+/** Which accounts got a job by email. One job can be in several, and is still applied to only once. */
+@Entity(
+    tableName = "job_accounts", primaryKeys = ["accountId", "jobId"], indices = [Index("jobId")],
+    foreignKeys = [ForeignKey(JobEntity::class, parentColumns = ["id"], childColumns = ["jobId"], onDelete = ForeignKey.CASCADE)],
+)
+data class JobAccount(val accountId: Int, val jobId: String)
+
+/** An email that was read. The same one can arrive in two accounts. */
+@Entity(tableName = "seen_emails", primaryKeys = ["accountId", "messageId"])
+data class SeenEmail(val messageId: String, val seenAt: Long, val accountId: Int)
 
 enum class ApplyMode {
     /** JobPilot applied by itself, up to version 2.2. */
@@ -114,8 +123,19 @@ abstract class JobDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insertSeen(email: SeenEmail)
 
-    @Query("SELECT messageId FROM seen_emails")
-    abstract suspend fun seenIds(): List<String>
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun link(jobs: List<JobAccount>): List<Long>
+
+    /** The stored job that [insertJobs] took for the same as a new one. */
+    @Query("SELECT * FROM jobs WHERE id = :id OR fingerprint = :fingerprint ORDER BY id = :id DESC LIMIT 1")
+    protected abstract suspend fun same(id: String, fingerprint: String): JobEntity?
+
+    /** The jobs in the list of one account. */
+    @Query("SELECT jobId FROM job_accounts WHERE accountId = :account")
+    abstract fun idsIn(account: Int): Flow<List<String>>
+
+    @Query("SELECT messageId FROM seen_emails WHERE accountId = :account")
+    abstract suspend fun seenIds(account: Int): List<String>
 
     @Query("UPDATE jobs SET status = :status, statusAt = :at WHERE id = :id")
     abstract suspend fun setStatus(id: String, status: JobStatus, at: Long)
@@ -170,11 +190,24 @@ abstract class JobDao {
     abstract suspend fun deleteOldJobs(before: Long)
 
     /** Jobs the user applied to, has to check, skipped or hid stay: they must not come up again. */
-    @Query("DELETE FROM jobs WHERE status = 'NEW'")
-    protected abstract suspend fun deleteFoundJobs()
+    @Query(
+        "DELETE FROM jobs WHERE status = 'NEW' AND id IN (SELECT jobId FROM job_accounts WHERE accountId = :account) " +
+            "AND id NOT IN (SELECT jobId FROM job_accounts WHERE accountId != :account)",
+    )
+    protected abstract suspend fun deleteFoundJobs(account: Int)
+
+    /** For the open jobs that another account has too. */
+    @Query("DELETE FROM job_accounts WHERE accountId = :account AND jobId IN (SELECT id FROM jobs WHERE status = 'NEW')")
+    protected abstract suspend fun unlinkFoundJobs(account: Int)
+
+    @Query("DELETE FROM job_accounts WHERE accountId = :account")
+    protected abstract suspend fun unlinkAll(account: Int)
+
+    @Query("DELETE FROM seen_emails WHERE accountId = :account")
+    protected abstract suspend fun deleteSeen(account: Int)
 
     @Query("DELETE FROM seen_emails")
-    protected abstract suspend fun deleteSeen()
+    protected abstract suspend fun deleteAllSeen()
 
     @Query("DELETE FROM jobs")
     protected abstract suspend fun deleteAllJobs()
@@ -182,42 +215,65 @@ abstract class JobDao {
     @Query("DELETE FROM applications")
     protected abstract suspend fun deleteHistory()
 
-    /** Forgets the jobs found so far and which emails were read, so the next hunt starts over. With [everything], the jobs applied to and the history go too. */
+    /** Forgets the jobs found in [account] and which of its emails were read, so the next hunt starts over. */
     @Transaction
-    open suspend fun startFresh(everything: Boolean) {
-        if (everything) {
-            deleteAllJobs()
-            deleteHistory()
-        } else {
-            deleteFoundJobs()
-        }
-        deleteSeen()
+    open suspend fun clearFound(account: Int) {
+        deleteFoundJobs(account)
+        unlinkFoundJobs(account)
+        deleteSeen(account)
     }
 
-    @Query("UPDATE jobs SET description = :text, readAt = :at WHERE id = :id")
-    abstract suspend fun setDescription(id: String, text: String, at: Long)
+    /** Forgets the jobs of all accounts, those applied to and the history included. */
+    @Transaction
+    open suspend fun clearEverything() {
+        deleteAllJobs()
+        deleteHistory()
+        deleteAllSeen()
+    }
 
-    @Query("UPDATE jobs SET readAt = :at WHERE id = :id")
-    abstract suspend fun setTried(id: String, at: Long)
+    /** Jobs the user applied to, skipped or hid stay, without a list, so they are known if another account gets them. */
+    @Transaction
+    open suspend fun removeAccount(account: Int) {
+        clearFound(account)
+        unlinkAll(account)
+    }
 
     @Query("DELETE FROM seen_emails WHERE seenAt < :before")
     abstract suspend fun deleteOldSeen(before: Long)
 
-    /** Saves an email's jobs and marks it read together, so a crash never loses jobs. Returns the new ones. */
+    /** Saves an email's jobs and marks it read together, so a crash never loses jobs. Returns the open ones that are new in its account. */
     @Transaction
     open suspend fun saveEmail(email: SeenEmail, jobs: List<JobEntity>): List<JobEntity> {
         val rows = insertJobs(jobs)
+        val stored = jobs.mapIndexedNotNull { i, job -> if (rows[i] != -1L) job else same(job.id, job.fingerprint) }
+        val links = link(stored.map { JobAccount(email.accountId, it.id) })
         insertSeen(email)
-        return jobs.filterIndexed { i, _ -> rows[i] != -1L }
+        return stored.filterIndexed { i, job -> links[i] != -1L && job.status == JobStatus.NEW }
     }
 }
 
-@Database(entities = [JobEntity::class, SeenEmail::class, JobApplication::class], version = 4, exportSchema = false)
+@Database(entities = [JobEntity::class, JobAccount::class, SeenEmail::class, JobApplication::class], version = 5, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class JobDb : RoomDatabase() {
     abstract fun jobs(): JobDao
 
     companion object {
+        /** Up to 3.4 there was one account. All jobs and emails from then belong to it. Nothing is deleted. */
+        val ADD_ACCOUNTS = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) = ACCOUNTS_SQL.forEach(db::execSQL)
+        }
+
+        private val ACCOUNTS_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `job_accounts` (`accountId` INTEGER NOT NULL, `jobId` TEXT NOT NULL, PRIMARY KEY(`accountId`, `jobId`), " +
+                "FOREIGN KEY(`jobId`) REFERENCES `jobs`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_job_accounts_jobId` ON `job_accounts` (`jobId`)",
+            "INSERT INTO `job_accounts` (`accountId`, `jobId`) SELECT $FIRST_ACCOUNT, `id` FROM `jobs`",
+            "CREATE TABLE `seen_new` (`messageId` TEXT NOT NULL, `seenAt` INTEGER NOT NULL, `accountId` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `messageId`))",
+            "INSERT INTO `seen_new` (`messageId`, `seenAt`, `accountId`) SELECT `messageId`, `seenAt`, $FIRST_ACCOUNT FROM `seen_emails`",
+            "DROP TABLE `seen_emails`",
+            "ALTER TABLE `seen_new` RENAME TO `seen_emails`",
+        )
+
         /** Jobs that an older version turned down by itself are open again: from now on the user decides. */
         val REOPEN_UNFIT = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("UPDATE jobs SET status = 'NEW', statusAt = NULL WHERE status = 'UNFIT'")

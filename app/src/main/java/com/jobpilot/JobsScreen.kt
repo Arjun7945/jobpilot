@@ -75,6 +75,7 @@ fun JobsScreen(model: MainViewModel, list: JobList, onList: (JobList) -> Unit, o
             QuietButton("My skills", openFilters)
         }
         Column(Modifier.padding(horizontal = 20.dp)) {
+            AccountLine(settings)
             Choices(listOf(JobList.ALL to "${JobList.ALL.label} ${all.size}", JobList.MATCHES to "${JobList.MATCHES.label} ${matches.size}"), list, onSelect = onList)
         }
         Row(
@@ -170,10 +171,7 @@ fun JobFacts(item: JobItem, modifier: Modifier = Modifier, full: Boolean = false
 fun Description(job: JobEntity, startOpen: Boolean = false) {
     var open by rememberSaveable(job.id) { mutableStateOf(startOpen) }
     val text = remember(job.id, job.description) { if (job.description.isBlank()) job.snippet else PageText.tidy(job.description.lines()) }
-    if (text.isBlank()) {
-        if (job.readAt != null) Note("The job page could not be read.")
-        return
-    }
+    if (text.isBlank()) return
     Column(Modifier.padding(top = 4.dp)) {
         Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
         QuietButton(

@@ -36,13 +36,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun PilotScreen(model: MainViewModel, links: Links) {
     val round by model.round.collectAsStateWithLifecycle()
-    val reading by model.reading.collectAsStateWithLifecycle()
     val now = round
-    val pages = reading
     when {
         now != null && !now.over -> RoundPage(model, now)
         now != null -> RoundDone(model, now, links)
-        pages != null -> ReadingPage(model, pages)
         else -> Choose(model, links)
     }
 }
@@ -73,12 +70,12 @@ private fun Choose(model: MainViewModel, links: Links) {
             item {
                 PageTitle("Pilot")
                 Text("Tick the jobs you want. JobPilot takes you to each one, and you apply.", Modifier.padding(top = 6.dp, bottom = 14.dp))
+                AccountLine(settings)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Choice("All sites", site == null) { model.update { it.copy(jobsSite = null) } }
                     Source.entries.filter { it in settings.connected || it in bySite }.forEach { source -> Choice("${source.label} ${bySite[source] ?: 0}", site == source) { model.update { it.copy(jobsSite = source) } } }
                 }
                 FilterLine(model, { filtering = true })
-                ReadMore(model, remember(choices) { Reading.waiting(choices) })
                 if (matching.isNotEmpty()) ButtonFlow {
                     QuietButton("Select all ${matching.size}", { model.chosen.value += matching.map { it.job.id } })
                     if (count > 0) QuietButton("Clear", { model.chosen.value = emptySet() })
@@ -169,24 +166,12 @@ private fun ReadyDialog(count: Int, onClose: () -> Unit, onStart: () -> Unit) {
     )
 }
 
-/** Offers to read the full pages of the jobs that are only known from an email. */
-@Composable
-private fun ReadMore(model: MainViewModel, waiting: List<JobItem>) {
-    if (waiting.isEmpty() || !rememberServiceOn()) return
-    val n = minOf(waiting.size, Reading.AT_ONCE)
-    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SecondaryButton(if (n == 1) "Read full details of 1 job" else "Read full details of $n jobs", { model.readDetails(waiting) }, Modifier.fillMaxWidth())
-        Note("Emails show only a few lines. JobPilot opens each job and reads its page, so all your matching skills show here. About half a minute for each job.")
-    }
-}
-
 @Composable
 private fun Tick(model: MainViewModel, item: JobItem, ticked: Boolean, onChange: (Boolean) -> Unit) = Column {
     Row(Modifier.fillMaxWidth().toggleable(ticked, role = Role.Checkbox, onValueChange = onChange).padding(vertical = 12.dp), verticalAlignment = Alignment.Top) {
         Checkbox(ticked, onCheckedChange = null, Modifier.padding(end = 14.dp, top = 2.dp))
         Column(Modifier.weight(1f)) {
             JobFacts(item, full = true, work = Profession.of(model.settings.value.field))
-            if (item.job.description.isBlank() && item.job.source.canRead && rememberServiceOn()) QuietButton("Read full details", { model.readDetails(listOf(item)) })
         }
     }
     Rule()

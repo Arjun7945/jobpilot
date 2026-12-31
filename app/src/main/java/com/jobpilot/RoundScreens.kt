@@ -150,25 +150,3 @@ private fun Progress(count: Int, at: Int, text: String, filled: (Int) -> Boolean
         }
     }
 }
-
-// Reading job pages
-
-@Composable
-fun ReadingPage(model: MainViewModel, reading: Reading) {
-    if (!reading.over) return FormPage("Reading job pages") {
-        Progress(reading.jobs.size, reading.number - 1, "Job ${reading.number} of ${reading.jobs.size}") { reading.results[reading.jobs[it].id] == ReadResult.READ }
-        Text("JobPilot opens each job and reads its page. It does not apply to any of them. Leave the job app open.")
-        reading.current?.let { Column { Text(it.title, style = MaterialTheme.typography.titleSmall); Note("${it.company}, ${it.source.label}") } }
-        SecondaryButton("Stop reading", model::stopReading, Modifier.fillMaxWidth())
-    }
-    FormPage(if (reading.stopped) "Reading stopped" else "Details read") {
-        reading.why?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${reading.results.count { it.value == ReadResult.READ }}", style = Figures.large)
-            Text(if (reading.jobs.size == 1) "of 1 job page read" else "of ${reading.jobs.size} job pages read", style = MaterialTheme.typography.titleMedium)
-        }
-        val other = reading.results.values.filter { it != ReadResult.READ }.groupingBy { it }.eachCount()
-        if (other.isNotEmpty()) Column { other.forEach { (result, n) -> FigureRow(result.label, "$n") } }
-        PrimaryButton("See the jobs", model::closeReading, Modifier.fillMaxWidth())
-    }
-}
